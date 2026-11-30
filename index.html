@@ -179,6 +179,7 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
 #pra{display:none}
 ::-webkit-scrollbar{width:5px;height:5px}
 ::-webkit-scrollbar-thumb{background:var(--brd);border-radius:10px}
+#btn-vin-search:disabled{opacity:.45;cursor:not-allowed}
 </style>
 </head>
 <body>
@@ -222,11 +223,9 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
     <button class="tnav" data-panel="inventory">&#128230; Inventory</button>
 
     <button class="tnav" data-panel="customers">&#128100; Customers</button>
-    <button class="tnav" data-panel="suppliers">&#127981; Suppliers</button>
     <button class="tnav" data-panel="bills">&#129534; Bills</button>
     <button class="tnav" data-panel="pricelist">&#128176; Price List</button>
     <button class="tnav" data-panel="reports">&#128202; Reports</button>
-    <button class="tnav" data-panel="vinsearch">&#128663; VIN Search</button>
     <button class="tnav" data-panel="finder">&#128218; Parts Finder</button>
     <button class="tnav" data-panel="quotes" id="tnav-quotes">&#128196; Quotes</button>
     <button class="tnav" data-panel="activity" id="tnav-activity" style="display:none">&#128220; Activity</button>
@@ -356,28 +355,6 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
   </div>
 </div>
 
-<div class="panel" id="panel-suppliers">
-  <div class="ph">
-    <div class="pt">&#127981; Suppliers &amp; Purchase Orders</div>
-    <div style="margin-left:auto;display:flex;gap:8px">
-      <button class="btn bs bsm" id="btn-add-sup">+ Supplier</button>
-      <button class="btn bp bsm" id="btn-add-po">+ Purchase Order</button>
-    </div>
-  </div>
-  <div class="pb">
-    <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
-      <div>
-        <div style="font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;margin-bottom:10px">Suppliers</div>
-        <div class="tw"><table><thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Edit</th></tr></thead><tbody id="sup-body"></tbody></table></div>
-      </div>
-      <div>
-        <div style="font-family:'Rajdhani',sans-serif;font-size:14px;font-weight:700;margin-bottom:10px">Purchase Orders</div>
-        <div class="tw"><table><thead><tr><th>PO #</th><th>Supplier</th><th>Date</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody id="po-body"></tbody></table></div>
-      </div>
-    </div>
-  </div>
-</div>
-
 <div class="panel" id="panel-debtors">
   <div class="ph">
     <div class="pt">&#128181; Debtors &mdash; Customers Who Owe Me</div>
@@ -442,9 +419,11 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
         <button class="btn bp bsm" id="bk-now">&#128190; Backup Now</button>
         <button class="btn bs bsm" id="bk-download">&#128229; Download Backup File</button>
+        <button class="btn bs bsm" id="bk-restore-file" title="Load a backup file you downloaded earlier">&#128228; Restore from File</button>
+        <input type="file" id="bk-restore-input" accept=".json,application/json" style="display:none">
         <button class="btn bs bsm" id="bk-refresh">&#128260; Refresh List</button>
       </div>
-      <div class="muted" style="font-size:12px;margin-bottom:12px">A backup is made automatically once a day: 7 copies are kept on this device, and 14 days are kept in your cloud (Firebase) so you can recover even if this PC is lost.</div>
+      <div class="muted" style="font-size:12px;margin-bottom:12px">A backup is made automatically once a day: 7 copies are kept on this device, and 14 days are kept in your cloud (Firebase) so you can recover even if this PC is lost. Download a backup file about once a week and keep it on your phone or a USB as an extra safety copy.</div>
       <div id="bk-body"></div>
     </div>
   </div>
@@ -452,8 +431,9 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
 
 <div class="panel" id="panel-creditors">
   <div class="ph">
-    <div class="pt">&#128210; Creditors &amp; Payables</div>
+    <div class="pt">&#128210; Creditors &amp; Suppliers</div>
     <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn bs bsm" id="btn-add-sup">+ Supplier</button>
       <button class="btn bs bsm" id="cr-export">&#128190; Export CSV</button>
       <button class="btn bs bsm" id="cr-print">&#128424; Print</button>
       <button class="btn bs bsm" id="cr-pay-btn">&#128184; Pay Supplier</button>
@@ -467,6 +447,7 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
       <button class="btn bs bsm cr-tab" data-crtab="suppliers">&#127981; Suppliers Owed</button>
       <button class="btn bs bsm cr-tab" data-crtab="bills">&#129534; All Bills</button>
       <button class="btn bs bsm cr-tab" data-crtab="payments">&#128184; Payment History</button>
+      <button class="btn bs bsm cr-tab" data-crtab="list">&#128203; Supplier List</button>
       <input id="cr-search" placeholder="Search supplier / ref..." style="margin-left:auto;min-width:180px;max-width:260px">
       <select id="cr-filter" style="width:auto"><option value="open">Open only</option><option value="overdue">Overdue only</option><option value="paid">Paid only</option><option value="all">All</option></select>
     </div>
@@ -481,7 +462,6 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
       <input id="bill-search" placeholder="Search bill no, customer, product..." style="width:260px">
       <input type="date" id="bill-date" style="width:150px" title="Filter by date">
       <button class="btn bs bsm" id="btn-bill-clear">Clear Filters</button>
-      <button class="btn bd bsm" id="btn-bill-delete-all">&#128465; Delete All Bills</button>
     </div>
   </div>
   <div class="pb">
@@ -547,53 +527,18 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
       <div class="tw"><div style="padding:11px 14px;border-bottom:1px solid var(--brd);font-weight:700;font-family:'Rajdhani',sans-serif;font-size:14px">Recent Sales</div><table><thead><tr><th>Date</th><th>Customer</th><th>Items</th><th>Total</th></tr></thead><tbody id="r-sales-body"></tbody></table></div>
       <div class="tw"><div style="padding:11px 14px;border-bottom:1px solid var(--brd);font-weight:700;font-family:'Rajdhani',sans-serif;font-size:14px">Top Products</div><table><thead><tr><th>Part</th><th>Qty Sold</th><th>Revenue</th></tr></thead><tbody id="r-top-body"></tbody></table></div>
     </div>
-    <div style="margin-top:18px;background:var(--sur2);border:1px solid var(--brd);border-radius:8px;padding:16px">
-      <div style="font-weight:700;font-family:'Rajdhani',sans-serif;font-size:15px;margin-bottom:4px">&#128190; Backup &amp; Restore</div>
-      <div style="font-size:12px;color:var(--mut);margin-bottom:12px">Your data is stored only in this browser. Download a backup regularly and keep it safe (phone, Google Drive, USB). You can restore it anytime or move it to another device.</div>
-      <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
-        <button class="btn bp bsm" id="btn-backup-download">&#128229; Download Backup</button>
-        <input type="file" id="backup-file-input" accept=".json" style="display:none">
-        <button class="btn bs bsm" id="btn-backup-restore">&#128228; Restore from Backup</button>
-        <span id="backup-info" style="font-size:11px;color:var(--mut);margin-left:auto"></span>
-      </div>
-    </div>
-  </div>
-</div>
-
-<div class="panel" id="panel-vinsearch">
-  <div class="ph">
-    <div class="pt">&#128663; VIN Search - PartSouq</div>
-  </div>
-  <div class="pb">
-    <div style="max-width:640px;margin:0 auto">
-      <div class="tw" style="padding:24px">
-        <div style="text-align:center;margin-bottom:20px">
-          <div style="font-size:38px;margin-bottom:8px">🚗</div>
-          <div style="font-family:'Rajdhani',sans-serif;font-size:17px;font-weight:700">Look up a vehicle's parts by VIN</div>
-          <div class="muted" style="font-size:12.5px;margin-top:6px;line-height:1.6">Enter the 17-character Vehicle Identification Number (chassis number) and open PartSouq's parts catalog for that exact vehicle - genuine OEM part numbers, diagrams, and cross-references.</div>
-        </div>
-        <div class="fg full">
-          <label>VIN / Chassis Number</label>
-          <input id="vin-input" placeholder="e.g. WBAHF120X0WX76053" maxlength="17" style="text-transform:uppercase;font-family:monospace;font-size:15px;letter-spacing:1px;text-align:center" autocomplete="off" spellcheck="false">
-          <div id="vin-hint" style="font-size:11px;color:var(--mut);margin-top:6px;text-align:center">0 / 17 characters</div>
-        </div>
-        <button class="btn bp" id="btn-vin-search" style="width:100%;margin-top:14px;padding:13px;font-size:14px" disabled>🔍 Search on PartSouq</button>
-        <div style="margin-top:18px;border-top:1px solid var(--brd);padding-top:16px">
-          <div style="font-weight:700;font-size:12.5px;color:var(--mut);margin-bottom:8px">RECENT SEARCHES</div>
-          <div id="vin-recent-list" style="display:flex;flex-direction:column;gap:6px"></div>
-        </div>
-        <div style="margin-top:18px;background:var(--sur2);border-radius:6px;padding:12px;font-size:11.5px;color:var(--mut);line-height:1.7">
-          ⚠️ This opens PartSouq.com in a new tab to search - it's a convenience shortcut, not data pulled into NEME POS. PartSouq's own catalog, pricing and availability apply.
-        </div>
-      </div>
-    </div>
   </div>
 </div>
 
 <div class="panel" id="panel-finder">
   <div class="ph" style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
     <div class="pt">&#128218; Parts Finder - supplier catalogs</div>
-    <div style="display:flex;gap:8px"><button class="btn bs" type="button" onclick="finderReload()">&#8635; Reload</button><a class="btn bs" href="pads/" target="_blank" rel="noopener" style="text-decoration:none">&#8599; Open in new tab</a></div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <input id="vin-input" list="vin-recent" placeholder="&#128663; VIN / chassis no." maxlength="17" title="Type a VIN or chassis number and press Enter to open that vehicle on PartSouq (recent searches drop down)" style="width:200px;text-transform:uppercase;font-family:monospace;letter-spacing:.5px" autocomplete="off" spellcheck="false">
+      <datalist id="vin-recent"></datalist>
+      <button class="btn bp" type="button" id="btn-vin-search" title="Open this vehicle's parts on PartSouq (opens outside NEME POS)" disabled>&#128663; PartSouq</button>
+      <button class="btn bs" type="button" onclick="finderReload()">&#8635; Reload</button><a class="btn bs" href="pads/" target="_blank" rel="noopener" style="text-decoration:none">&#8599; Open in new tab</a>
+    </div>
   </div>
   <div class="pb" style="padding:0">
     <iframe id="finder-frame" title="Parts Finder" style="display:block;width:100%;height:calc(100vh - 150px);min-height:520px;border:0;background:#fff"></iframe>
@@ -836,21 +781,6 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
   <div class="ma"><button class="btn bs" data-close="sup-ov">Cancel</button><button class="btn bp" id="btn-save-sup">Save Supplier</button></div>
 </div></div>
 
-<div class="overlay" id="po-ov"><div class="modal mlg">
-  <div class="mt">New Purchase Order</div>
-  <div class="fgrid" style="margin-bottom:12px">
-    <div class="fg"><label>Supplier *</label><select id="po-sup"></select></div>
-    <div class="fg"><label>Expected Date</label><input id="po-date" type="date"></div>
-    <div class="fg full"><label>Notes</label><input id="po-note" placeholder="Optional"></div>
-  </div>
-  <div class="tw" style="margin-bottom:10px"><table><thead><tr><th>Part</th><th>Qty</th><th>Unit Cost</th><th>Total</th><th></th></tr></thead><tbody id="po-items"></tbody></table></div>
-  <div style="display:flex;justify-content:space-between;align-items:center">
-    <button class="btn bs bsm" id="btn-add-poi">+ Add Item</button>
-    <div style="font-size:14px;font-weight:700">Total: <span class="mono" id="po-tot" style="color:var(--acc)">$0.00</span></div>
-  </div>
-  <div class="ma"><button class="btn bs" data-close="po-ov">Cancel</button><button class="btn bp" id="btn-save-po">Create PO</button></div>
-</div></div>
-
 <div class="overlay" id="bc-ov"><div class="modal">
   <div class="mt">&#127991; Barcode Generator</div>
   <div class="fg" style="margin-bottom:12px"><label>Select Part</label><select id="bc-sel"></select></div>
@@ -1062,35 +992,6 @@ function renderBills(){
     var sale=(DB.sales||[]).find(function(x){return String(x.id)===b.getAttribute('data-sid');});
     if(sale) sendReceiptWhatsApp(sale); else toast('Bill not found','err');
   });});
-}
-
-function deleteAllBills(){
-  var count=(DB.sales||[]).length;
-  if(count===0){toast('No bills to delete','inf');return;}
-  // First confirmation
-  showConfirm(
-    'Delete ALL Bills?',
-    'This will permanently delete all <strong>'+count+'</strong> sale(s)/bill(s) and reset the bill number sequence back to 1.<br><br>'
-    +'<span style="color:var(--acc)">⚠️ This is intended to clear test data before going live. It CANNOT be undone.</span><br><br>'
-    +'Inventory stock levels will NOT be changed. Customers, suppliers, and price lists are kept.',
-    function(){
-      // Second confirmation for safety
-      showConfirm(
-        'Are you absolutely sure?',
-        'Final confirmation: delete all '+count+' bill(s) permanently?',
-        function(){
-          DB.sales=[];
-          DB.pos=[];           // also clear any held sales
-          DB.billSeq=0;        // reset bill number sequence
-          DB.customerStats={}; // reset customer spend totals (derived from sales)
-          if(typeof logAudit==='function')logAudit('all_bills_cleared',{deletedCount:count});
-          saveDB();
-          renderBills();
-          toast('✅ All '+count+' bill(s) cleared. Bill numbers reset to 1.','ok');
-        }
-      );
-    }
-  );
 }
 
 function viewBillDetail(saleId){
@@ -2115,9 +2016,11 @@ function updateBackupInfo(){
   }catch(e){}
 }
 
-// Weekly backup reminder (shows once per session if 7+ days since last backup)
+// Weekly backup-file reminder (owner only, once per session, 7+ days since a
+// backup file was last downloaded). Runs after the owner signs in.
 function checkBackupReminder(){
   try{
+    if(!isOwnerUser())return;
     if(sessionStorage.getItem('neme_backup_reminded'))return;
     var last=localStorage.getItem('neme_last_backup');
     var due=false;
@@ -2131,9 +2034,10 @@ function checkBackupReminder(){
     if(due){
       sessionStorage.setItem('neme_backup_reminded','1');
       setTimeout(function(){
-        if(confirm('💾 Backup reminder\n\nIt has been a while since your last backup. Your data is only stored in this browser.\n\nGo to Reports to download a fresh backup now?')){
-          var btn=document.querySelector('.tnav[data-panel="reports"]');
-          if(btn)btn.click();
+        if(!isOwnerUser())return;
+        if(confirm('💾 Backup reminder\n\nYou have not downloaded a backup file for 7+ days. Automatic daily backups still run, but a file kept on your phone or a USB is your extra safety copy.\n\nOpen Activity → Backups now?')){
+          ACT.tab='backups';
+          switchPanel('activity');
         }
       },1500);
     }
@@ -2396,7 +2300,7 @@ function tick(){ge('clock').textContent=new Date().toLocaleTimeString('en-US',{h
 setInterval(tick,1000);tick();
 
 // Owner sees everything. Every other account (current and future) is locked out of these panels.
-var OWNER_ONLY_PANELS=['home','bills','reports','creditors','staff','activity','suppliers'];
+var OWNER_ONLY_PANELS=['home','bills','reports','creditors','staff','activity'];
 var OWNER_ONLY_MOBILE_TABS=['sales','reports'];
 function isOwnerUser(){return !!(window._currentUser&&window._currentUser.role==='owner');}
 function canAccessPanel(id){
@@ -2415,6 +2319,7 @@ function applyRoleAccess(){
   });
 }
 function switchPanel(id){
+  if(!ge('panel-'+id))id='pos'; // tab no longer exists (e.g. old VIN Search / Suppliers) - go to POS instead of crashing
   if(!canAccessPanel(id)){toast('🔒 '+id.charAt(0).toUpperCase()+id.slice(1)+' is available to the owner account only','err');id='pos';}
   window._activePanel = id;
   document.querySelectorAll('.panel').forEach(function(p){p.classList.remove('active');});
@@ -2422,7 +2327,7 @@ function switchPanel(id){
   ge('panel-'+id).classList.add('active');
   var nb=document.querySelector('.tnav[data-panel="'+id+'"]');
   if(nb)nb.classList.add('active');
-  var fn={pos:function(){renderCats();renderProds();renderCustDrop();},inventory:renderInv,customers:function(){renderCustList();renderCustDrop();},suppliers:function(){renderSupTable();renderPOTable();},bills:renderBills,pricelist:renderPriceList,invoices:initInvPanel,reports:renderReports,vinsearch:initVinSearchPanel,home:renderHome,staff:renderStaffManageList,creditors:renderCreditors,debtors:renderDebtors,quotes:renderQuotes,activity:renderActivity};
+  var fn={pos:function(){renderCats();renderProds();renderCustDrop();},inventory:renderInv,customers:function(){renderCustList();renderCustDrop();},bills:renderBills,pricelist:renderPriceList,invoices:initInvPanel,reports:renderReports,finder:initVinSearchPanel,home:renderHome,staff:renderStaffManageList,creditors:renderCreditors,debtors:renderDebtors,quotes:renderQuotes,activity:renderActivity};
   if(fn[id])fn[id]();
 }
 
@@ -2432,7 +2337,7 @@ function refreshActivePanel(){
     if(!document.body.classList.contains('unlocked')) return; // don't render real data before login
     if(document.body.classList.contains('mobile-mode')){ if(typeof mRender==='function') mRender(); return; }
     var id = window._activePanel || 'home';
-    var fn={pos:function(){renderCats();renderProds();renderCustDrop();},inventory:renderInv,customers:function(){renderCustList();renderCustDrop();},suppliers:function(){renderSupTable();renderPOTable();},bills:renderBills,pricelist:renderPriceList,reports:renderReports,home:renderHome,staff:renderStaffManageList,creditors:renderCreditors,debtors:renderDebtors,quotes:renderQuotes,activity:renderActivity};
+    var fn={pos:function(){renderCats();renderProds();renderCustDrop();},inventory:renderInv,customers:function(){renderCustList();renderCustDrop();},bills:renderBills,pricelist:renderPriceList,reports:renderReports,home:renderHome,staff:renderStaffManageList,creditors:renderCreditors,debtors:renderDebtors,quotes:renderQuotes,activity:renderActivity};
     if(fn[id])fn[id]();
   }catch(e){console.warn('refresh error',e);}
 }
@@ -3169,7 +3074,7 @@ function selCustomer(id){
     +'<div style="background:'+(dues>0?'#FBE4E4':'var(--sur)')+';border:1px solid '+(dues>0?'#D64545':'var(--brd)')+';border-radius:4px;padding:12px;flex:1">'
     +'<div style="font-size:20px;font-weight:700;font-family:Rajdhani,sans-serif;color:'+(dues>0?'#D64545':'inherit')+'">'+fmt(dues)+'</div>'
     +'<div class="muted">Outstanding Dues</div>'
-    +(dues>0?'<button class="btn bp bsm" id="cdet-settle" style="margin-top:8px;width:100%">💳 Settle</button>':'')
+    +(dues>0?'<button class="btn bp bsm" id="cdet-settle" style="margin-top:8px;width:100%">💳 Collect Payment</button>':'')
     +'</div></div>'
     +vehSectionHtml(c)
     +'<div class="tw"><table><thead><tr><th>Date</th><th>Items</th><th>Total</th><th>Payment</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
@@ -3179,28 +3084,14 @@ function selCustomer(id){
   if(ge('cdet-settle')) ge('cdet-settle').addEventListener('click',function(){settleCustomerDues(id);});
 }
 
-// Records a payment against a customer's outstanding balance (dues).
-// Reduces the balance and logs the payment; doesn't touch inventory or sales history.
+// One payment form for the whole app: collecting a customer's dues always
+// opens the Debtors "Collect Payment" form, so every payment is recorded the
+// same way (amount, date, method, note, who took it).
 function settleCustomerDues(id){
   var c=DB.customers.find(function(x){return x.id===id;});
   if(!c){toast('Customer not found','err');return;}
-  var dues=Number(c.balance)||0;
-  if(dues<=0){toast('No outstanding dues for this customer','inf');return;}
-  var amt=prompt('💳 Settle dues for '+c.fn+' '+c.ln+'\n\nOutstanding: '+fmt(dues)+'\n\nEnter amount received:', dues.toFixed(2));
-  if(amt===null) return;
-  amt=parseFloat(amt);
-  if(!amt || amt<=0){ toast('Enter a valid amount','err'); return; }
-  if(amt>dues+0.01){
-    if(!confirm('Amount (Rs.'+amt.toFixed(2)+') is more than the outstanding dues (Rs.'+dues.toFixed(2)+'). Continue anyway?')) return;
-  }
-  c.balance=Math.max(0, dues-amt);
-  if(!DB.dueSettlements) DB.dueSettlements=[];
-  DB.dueSettlements.push({id:'DS'+Date.now(),custId:id,customer:c.fn+' '+c.ln,amount:amt,date:new Date().toISOString(),balanceAfter:c.balance});
-  if(typeof logAudit==='function') logAudit('dues_settled',{customer:c.fn+' '+c.ln,amount:amt,balanceAfter:c.balance});
-  saveDB();
-  renderCustList();
-  selCustomer(id);
-  toast('✅ Recorded Rs.'+amt.toFixed(2)+' payment. Remaining dues: '+fmt(c.balance),'ok');
+  if(!((Number(c.balance)||0)>0.004)){toast('No outstanding dues for this customer','inf');return;}
+  openDbtPay(id);
 }
 function deleteCustomer(id){
   var c=DB.customers.find(function(x){return x.id===id;});
@@ -3240,9 +3131,17 @@ function saveCust(){
   saveDB();closeOv('cust-ov');renderCustList();renderCustDrop();toast(editCust===-1?'Customer added!':'Updated!','ok');
 }
 
+// Supplier list - shown in Creditors -> "Supplier List" (the old Suppliers tab was merged into Creditors)
 function renderSupTable(){
+  if(!ge('sup-body')){
+    // list not on screen: if Creditors is open, refresh it so supplier names stay current
+    if(window._activePanel==='creditors'&&typeof renderCreditors==='function')renderCreditors();
+    return;
+  }
+  var q=((ge('cr-search')||{}).value||'').trim().toLowerCase();
   var h='';
   DB.suppliers.forEach(function(s,i){
+    if(q&&((s.name||'')+' '+(s.contact||'')+' '+(s.phone||'')).toLowerCase().indexOf(q)<0)return;
     // Count invoices saved under this supplier
     var invCount=(DB.invoices||[]).filter(function(inv){return inv.supplierId===s.id;}).length;
     h+='<tr><td style="font-weight:600">'+s.name+'</td><td>'+(s.contact||'-')+'</td><td class="mono">'+(s.phone||'-')+'</td>'
@@ -3251,7 +3150,7 @@ function renderSupTable(){
       +'<button class="btn bs bsm" onclick="crEditSupplierBank(\''+s.id+'\')" title="Bank account for deposits">&#127974; '+(s.accNo?'Bank':'Add Bank')+'</button> '
       +'<button class="btn bd bsm sup-del" data-sid="'+s.id+'">Delete</button></td></tr>';
   });
-  ge('sup-body').innerHTML=h||'<tr><td colspan="4" style="text-align:center;color:var(--mut);padding:16px">No suppliers</td></tr>';
+  ge('sup-body').innerHTML=h||'<tr><td colspan="4" style="text-align:center;color:var(--mut);padding:16px">'+(q?'No supplier matches your search':'No suppliers')+'</td></tr>';
   ge('sup-body').querySelectorAll('.sup-edit').forEach(function(btn){btn.addEventListener('click',function(){openSupModal(parseInt(this.getAttribute('data-idx')));});});
   ge('sup-body').querySelectorAll('.sup-inv').forEach(function(btn){btn.addEventListener('click',function(){showSupplierInvoices(this.getAttribute('data-sid'));});});
   ge('sup-body').querySelectorAll('.sup-del').forEach(function(btn){btn.addEventListener('click',function(){deleteSupplier(this.getAttribute('data-sid'));});});
@@ -3343,61 +3242,14 @@ function saveSup(){
     bank:ge('s-bank').value.trim(),branch:ge('s-branch').value.trim(),accName:ge('s-accname').value.trim(),accNo:ge('s-accno').value.replace(/\s+/g,'').trim()};
   if(editSup!==-1)s=Object.assign({},DB.suppliers[editSup],s);
   if(editSup===-1)DB.suppliers.push(s);else DB.suppliers[editSup]=s;
-  saveDB();closeOv('sup-ov');renderSupTable();toast('Supplier saved!','ok');
+  saveDB();closeOv('sup-ov');
+  if(editSup===-1&&window._activePanel==='creditors'&&typeof CR!=='undefined'){CR.tab='list';renderCreditors();} // show the new supplier in the list
+  else renderSupTable();
+  toast('Supplier saved!','ok');
 }
 
-function openPOModal(){
-  poItems=[];
-  ge('po-sup').innerHTML=DB.suppliers.map(function(s){return '<option value="'+s.id+'">'+s.name+'</option>';}).join('');
-  ge('po-date').value=new Date().toISOString().split('T')[0];ge('po-note').value='';
-  renderPOItems();openOv('po-ov');
-}
-function renderPOItems(){
-  var h='';
-  poItems.forEach(function(item,i){
-    h+='<tr><td><select class="poi-part" data-i="'+i+'" style="font-size:12px;padding:3px 6px;width:100%">'
-      +'<option value="">Select part...</option>'
-      +DB.parts.map(function(p){return '<option value="'+p.id+'"'+(p.id===item.pid?' selected':'')+'>'+p.name+' ('+p.sku+')</option>';}).join('')
-      +'</select></td>'
-      +'<td><input type="number" min="1" value="'+item.qty+'" class="poi-qty" data-i="'+i+'" style="width:55px;padding:3px 5px;font-size:12px"></td>'
-      +'<td><input type="number" step="0.01" value="'+item.cost.toFixed(2)+'" class="poi-cost" data-i="'+i+'" style="width:72px;padding:3px 5px;font-size:12px"></td>'
-      +'<td class="price">'+fmt(item.qty*item.cost)+'</td>'
-      +'<td><button class="btn bd bsm poi-rm" data-i="'+i+'">&#10005;</button></td></tr>';
-  });
-  ge('po-items').innerHTML=h||'<tr><td colspan="5" style="text-align:center;color:var(--mut);padding:12px">Click "+ Add Item"</td></tr>';
-  ge('po-tot').textContent=fmt(poItems.reduce(function(a,i){return a+i.qty*i.cost;},0));
-  ge('po-items').querySelectorAll('.poi-part').forEach(function(sel){sel.addEventListener('change',function(){var i=parseInt(this.getAttribute('data-i'));poItems[i].pid=this.value;var p=DB.parts.find(function(x){return x.id===sel.value;});if(p)poItems[i].cost=p.cost;renderPOItems();});});
-  ge('po-items').querySelectorAll('.poi-qty').forEach(function(inp){inp.addEventListener('change',function(){poItems[parseInt(this.getAttribute('data-i'))].qty=parseInt(this.value)||1;renderPOItems();});});
-  ge('po-items').querySelectorAll('.poi-cost').forEach(function(inp){inp.addEventListener('change',function(){poItems[parseInt(this.getAttribute('data-i'))].cost=parseFloat(this.value)||0;renderPOItems();});});
-  ge('po-items').querySelectorAll('.poi-rm').forEach(function(btn){btn.addEventListener('click',function(){poItems.splice(parseInt(this.getAttribute('data-i')),1);renderPOItems();});});
-}
-function savePO(){
-  if(!poItems.length||!poItems[0].pid){toast('Add at least one item','err');return;}
-  var s=DB.suppliers.find(function(x){return x.id===ge('po-sup').value;});
-  var po={id:'PO'+Date.now(),supplier:s?s.name:'',supId:ge('po-sup').value,date:ge('po-date').value,
-    note:ge('po-note').value,items:JSON.parse(JSON.stringify(poItems)),
-    total:poItems.reduce(function(a,i){return a+i.qty*i.cost;},0),status:'Pending'};
-  DB.purchaseOrders.push(po);saveDB();closeOv('po-ov');renderPOTable();toast('PO created!','ok');
-}
-function renderPOTable(){
-  var h='';
-  DB.purchaseOrders.slice().reverse().slice(0,12).forEach(function(po){
-    h+='<tr><td class="mono" style="font-size:11px">'+po.id.slice(-6)+'</td>'
-      +'<td>'+po.supplier+'</td><td class="mono">'+po.date+'</td>'
-      +'<td class="price">'+fmt(po.total)+'</td>'
-      +'<td><span class="pill '+(po.status==='Received'?'pok':'plow')+'">'+po.status+'</span></td>'
-      +'<td><button class="btn bs bsm po-recv" data-poid="'+po.id+'"'+(po.status==='Received'?' disabled':'')+'>Receive</button></td></tr>';
-  });
-  ge('po-body').innerHTML=h||'<tr><td colspan="6" style="text-align:center;color:var(--mut);padding:16px">No POs</td></tr>';
-  ge('po-body').querySelectorAll('.po-recv').forEach(function(btn){btn.addEventListener('click',function(){receivePO(this.getAttribute('data-poid'));});});
-}
-function receivePO(id){
-  var po=DB.purchaseOrders.find(function(p){return p.id===id;});
-  if(!po||po.status==='Received'){toast('Already received','err');return;}
-  po.items.forEach(function(item){var p=DB.parts.find(function(x){return x.id===item.pid;});if(p)p.qty+=item.qty;});
-  po.status='Received';saveDB();renderPOTable();renderInv();toast('PO received - stock updated!','ok');
-  if(typeof crOfferFromPO==='function')crOfferFromPO(po);
-}
+// Purchase Orders were removed (stock now comes in through invoice import only,
+// so it can't be counted twice). Old POs stay in the saved data and backups.
 
 function openBarcodeGen(){
   ge('bc-sel').innerHTML=DB.parts.map(function(p){return '<option value="'+p.id+'">'+p.name+' ('+p.sku+')</option>';}).join('');
@@ -4053,7 +3905,6 @@ function renderHome(){
       {panel:'customers',ic:'👤',label:'Customers'},
       {panel:'bills',ic:'🧾',label:'Bills'},
       {panel:'reports',ic:'📊',label:'Reports'},
-      {panel:'vinsearch',ic:'🚗',label:'VIN Search'},
       {panel:'debtors',ic:'💵',label:'Debtors'}
     ];
     if(window._currentUser&&window._currentUser.role==='owner') items.push({panel:'creditors',ic:'📒',label:'Creditors'});
@@ -4222,7 +4073,7 @@ function loginUser(user){
   unlockApp();
   updateUserBadge();
   setTimeout(function(){try{crLoginReminder();}catch(e){}},1200);
-  if(user.role==='owner'){try{bkAutoSchedule();}catch(e){}}
+  if(user.role==='owner'){try{bkAutoSchedule();}catch(e){} try{checkBackupReminder();}catch(e){}}
 }
 
 function updateUserBadge(){
@@ -4419,31 +4270,26 @@ function saveVinToRecent(vin){
   renderVinRecent();
 }
 
+// Recent VIN searches drop down under the VIN box (last 10)
 function renderVinRecent(){
-  var el=ge('vin-recent-list');
+  var el=ge('vin-recent');
   if(!el) return;
   var list=[];
   try{ list=JSON.parse(localStorage.getItem('neme_vin_recent')||'[]'); }catch(e){}
-  if(!list.length){ el.innerHTML='<div class="muted" style="font-size:12px">No searches yet</div>'; return; }
-  el.innerHTML=list.map(function(v){
-    return '<div style="display:flex;align-items:center;gap:8px;background:var(--sur2);border-radius:6px;padding:8px 10px">'
-      +'<span style="font-family:monospace;font-size:13px;letter-spacing:.5px;flex:1">'+v+'</span>'
-      +'<button class="btn bs bsm vin-recent-search" data-vin="'+v+'">🔍 Search</button>'
-      +'</div>';
-  }).join('');
-  el.querySelectorAll('.vin-recent-search').forEach(function(btn){
-    btn.addEventListener('click',function(){ openPartSouqVin(this.getAttribute('data-vin')); });
-  });
+  el.innerHTML='';
+  list.forEach(function(v){ var o=document.createElement('option'); o.value=v; el.appendChild(o); });
 }
 
+// 🚗 VIN / chassis search - small box in the Parts Finder header
+// (replaces the old VIN Search tab; same PartSouq link as before)
 function initVinSearchPanel(){
-  var inp=ge('vin-input'), hint=ge('vin-hint'), btn=ge('btn-vin-search');
-  if(!inp || inp._wired) { renderVinRecent(); return; }
+  var inp=ge('vin-input'), btn=ge('btn-vin-search');
+  if(!inp || !btn) return;
+  if(inp._wired) { renderVinRecent(); return; }
   inp._wired=true;
   inp.addEventListener('input',function(){
     var v=inp.value.toUpperCase().replace(/[^A-Z0-9]/g,'');
-    inp.value=v;
-    hint.textContent=v.length+' / 17 characters'+(v.length>0&&v.length!==17?' (JDM chassis numbers may differ from 17)':'');
+    if(inp.value!==v) inp.value=v;
     btn.disabled = v.length<5;
   });
   inp.addEventListener('keydown',function(e){ if(e.key==='Enter' && !btn.disabled) btn.click(); });
@@ -4543,7 +4389,6 @@ document.addEventListener('DOMContentLoaded',function(){
   if(ge('bill-search'))ge('bill-search').addEventListener('input',renderBills);
   if(ge('bill-date'))ge('bill-date').addEventListener('change',renderBills);
   if(ge('btn-bill-clear'))ge('btn-bill-clear').addEventListener('click',function(){ge('bill-search').value='';ge('bill-date').value='';renderBills();});
-  if(ge('btn-bill-delete-all'))ge('btn-bill-delete-all').addEventListener('click',deleteAllBills);
   // Price list
   if(ge('btn-pl-add'))ge('btn-pl-add').addEventListener('click',addPriceListItem);
   if(ge('btn-pl-upload'))ge('btn-pl-upload').addEventListener('click',function(){ge('pl-file-upload').click();});
@@ -4573,9 +4418,6 @@ document.addEventListener('DOMContentLoaded',function(){
   ge('btn-save-cust').addEventListener('click',saveCust);
   ge('btn-add-sup').addEventListener('click',function(){openSupModal(-1);});
   ge('btn-save-sup').addEventListener('click',saveSup);
-  ge('btn-add-po').addEventListener('click',openPOModal);
-  ge('btn-add-poi').addEventListener('click',function(){poItems.push({pid:'',qty:1,cost:0});renderPOItems();});
-  ge('btn-save-po').addEventListener('click',savePO);
   ge('bc-sel').addEventListener('change',renderBC);
   if(ge('btn-print-barcode')) ge('btn-print-barcode').addEventListener('click',printBC);
   if(ge('btn-manual-scan')) ge('btn-manual-scan').addEventListener('click',function(){var v=ge('scan-manual').value.trim();if(v)handleScan(v);});
@@ -4587,9 +4429,6 @@ document.addEventListener('DOMContentLoaded',function(){
   if(ge('btn-add-manline')) ge('btn-add-manline').addEventListener('click',addManLine);
   if(ge('btn-apply-manual')) ge('btn-apply-manual').addEventListener('click',applyManual);
   if(ge('rep-period')) ge('rep-period').addEventListener('change',renderReports);
-  if(ge('btn-backup-download')) ge('btn-backup-download').addEventListener('click',downloadBackup);
-  if(ge('btn-backup-restore')) ge('btn-backup-restore').addEventListener('click',function(){ge('backup-file-input').click();});
-  if(ge('backup-file-input')) ge('backup-file-input').addEventListener('change',function(){if(this.files[0])restoreBackup(this.files[0]);this.value='';});
   if(ge('btn-apikey')) ge('btn-apikey').addEventListener('click',showApiKeyPrompt);
   if(ge('btn-theme')) ge('btn-theme').addEventListener('click',toggleTheme);
   if(ge('btn-logout')) ge('btn-logout').addEventListener('click',logoutUser);
@@ -4609,8 +4448,7 @@ document.addEventListener('DOMContentLoaded',function(){
   try{renderCats();}catch(e){console.error('boot renderCats:',e);}
   try{renderProds();}catch(e){console.error('boot renderProds:',e);}
   try{renderCustDrop();}catch(e){console.error('boot renderCustDrop:',e);}
-  updateBackupInfo();
-  checkBackupReminder();
+  // (weekly backup reminder now runs after the owner signs in - see loginUser)
   var sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/html5-qrcode/2.3.8/html5-qrcode.min.js';sc.onerror=function(){};document.head.appendChild(sc);
   var tsc=document.createElement('script');tsc.src='https://cdn.jsdelivr.net/npm/tesseract.js@4.1.1/dist/tesseract.min.js';tsc.onerror=function(){console.log('Tesseract not loaded');};document.head.appendChild(tsc);
   
@@ -8118,8 +7956,17 @@ function renderCreditors(){
   if(CR.tab==='suppliers') h=crViewSuppliers(q);
   else if(CR.tab==='bills') h=crViewBills(q,flt);
   else if(CR.tab==='payments') h=crViewPayments(q);
+  else if(CR.tab==='list') h=crViewSupplierList();
   else h=crViewSuppliers(q);
   ge('cr-body').innerHTML=h;
+  if(CR.tab==='list'&&typeof renderSupTable==='function')renderSupTable();
+}
+
+// "Supplier List" sub-tab: every supplier with Edit / Invoices / Bank / Delete
+// (this is the old Suppliers tab, moved here)
+function crViewSupplierList(){
+  return '<div class="muted" style="font-size:12px;margin-bottom:8px">All your suppliers. Press <strong>+ Supplier</strong> (top right) to add one.</div>'
+    +'<div class="tw"><table><thead><tr><th>Name</th><th>Contact</th><th>Phone</th><th>Actions</th></tr></thead><tbody id="sup-body"></tbody></table></div>';
 }
 
 function crViewSuppliers(q){
@@ -8365,18 +8212,6 @@ function crRemindCustomer(cid){
   window.open(crWaUrl(c.phone,txt),'_blank');
 }
 
-// ----- Add-to-creditors from a received PO -----
-function crOfferFromPO(po){
-  try{
-    if(!po||!crIsOwner())return;
-    if(crBills().some(function(b){return b.poId===po.id;}))return;
-    showConfirm('Bought on credit?','Add PO total <strong>'+fmt(po.total)+'</strong> from <strong>'+crEsc(po.supplier||'supplier')+'</strong> to Creditors so you remember to pay it?',function(){
-      switchPanel('creditors');
-      openCrBill(null,{supId:po.supId,amount:po.total,ref:'PO-'+String(po.id).slice(-6),poId:po.id,note:'From purchase order'});
-    });
-  }catch(e){console.warn(e);}
-}
-
 // ----- Login nudge -----
 function crLoginReminder(){
   try{
@@ -8582,6 +8417,8 @@ function saveDbtPay(){
   crSaveAudit('dues_settled',{customer:dbtName(c),amount:amt,balanceAfter:c.balance});
   saveDB();closeOv('dbtpay-ov');renderDebtors();
   if(ge('dbtled-ov').classList.contains('open'))dbtShowLedger(DBT.custId);
+  // opened from the Customers tab? refresh that customer's details too
+  if(window._activePanel==='customers'&&typeof selCustomer==='function'&&selCust===c.id)selCustomer(c.id);
   toast('✅ Received '+fmt(amt)+' from '+dbtName(c)+'. Remaining: '+fmt(c.balance),'ok');
 }
 function openDbtCharge(){
@@ -9506,7 +9343,22 @@ document.addEventListener('DOMContentLoaded',function(){
   document.querySelectorAll('.act-tab').forEach(function(b){b.addEventListener('click',function(){ACT.tab=this.getAttribute('data-actab');renderActivity();});});
   on('bk-now','click',function(){bkRun(true);});
   on('bk-refresh','click',renderBackups);
-  on('bk-download','click',function(){bkDownloadObj(bkSnapshot(),'neme-backup-'+crToday()+'.json');});
+  on('bk-download','click',function(){bkDownloadObj(bkSnapshot(),'neme-backup-'+crToday()+'.json');try{localStorage.setItem('neme_last_backup',Date.now().toString());}catch(e){}});
+  // Restore from a backup file downloaded earlier (moved here from Reports).
+  // Uses the same safe restore as the backup list: asks first, keeps a safety copy, waits for cloud sync.
+  on('bk-restore-file','click',function(){if(!isOwnerUser()){toast('🔒 Owner account only','err');return;}ge('bk-restore-input').click();});
+  on('bk-restore-input','change',function(){
+    var f=this.files&&this.files[0];this.value='';if(!f)return;
+    var rd=new FileReader();
+    rd.onload=function(ev){
+      var txt=String(ev.target.result||''),d=null;
+      try{d=JSON.parse(txt);}catch(e){}
+      if(!d||typeof d!=='object'||!(d.parts||d.sales||d.customers||d.priceList)){toast('❌ This is not a NEME backup file','err');return;}
+      bkRestoreJson(txt,'from file '+upEsc(f.name));
+    };
+    rd.onerror=function(){toast('❌ Could not read that file','err');};
+    rd.readAsText(f);
+  });
   document.addEventListener('click',async function(e){
     var t=e.target.closest&&e.target.closest('[data-bact]');if(!t||!isOwnerUser())return;var a=t.getAttribute('data-bact'),d=t.getAttribute('data-d');
     try{
@@ -9944,7 +9796,7 @@ function invDupText(d){return 'Invoice <strong>'+upEsc(d.invoiceNo||d.number||''
           var b=document.createElement('button');b.className='btn bs home-q';b.setAttribute('data-panel','finder');
           b.style.cssText='flex-direction:column;padding:18px 8px;gap:6px;font-size:12px';b.innerHTML='<span style="font-size:24px">📚</span>Parts Finder';
           b.onclick=function(e){if(e)e.stopPropagation();if(document.body.classList.contains('mobile-mode'))openFinderMobile();else switchPanel('finder');};
-          var pid=q.querySelector('[data-panel="vinsearch"]');if(pid&&pid.nextSibling)q.insertBefore(b,pid.nextSibling);else q.appendChild(b);
+          var pid=q.querySelector('[data-panel="reports"]');if(pid&&pid.nextSibling)q.insertBefore(b,pid.nextSibling);else q.appendChild(b);
         }}catch(e){}return r;};renderHome._finder=1;
       try{if(document.body.classList.contains('unlocked'))renderHome();}catch(e){}
     }
