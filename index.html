@@ -4,6 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Nuwara Eliya Motor Enterprise</title>
+<!-- 📲 Install as an app + 📴 offline mode (see sw.js) -->
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#14171b">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="NEME POS">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
 <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Rajdhani:wght@600;700&family=DM+Sans:wght@400;500;600&display=swap" rel="stylesheet">
 <script>
   // Apply saved theme before first paint so there's no flash of the wrong colors
@@ -241,6 +250,7 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
       <button class="apikey-btn" id="btn-theme" title="Toggle dark mode">&#127769;</button>
       <button class="apikey-btn" id="btn-apikey">&#128273; API Key</button>
     </div>
+    <button class="apikey-btn" id="btn-install" onclick="neInstallApp()" style="display:none;width:100%;padding:7px 4px;color:#fff;border-color:var(--acc)" title="Install NEME POS as an app on this computer - it then opens even without internet">&#128242; Install App</button>
     <span class="sbadge">NEME</span>
   </div>
 </div>
@@ -4074,6 +4084,7 @@ function loginUser(user){
   updateUserBadge();
   setTimeout(function(){try{crLoginReminder();}catch(e){}},1200);
   if(user.role==='owner'){try{bkAutoSchedule();}catch(e){} try{checkBackupReminder();}catch(e){}}
+  if(navigator.onLine===false) setTimeout(function(){ try{ toast('📴 No internet - keep billing. Everything saves on this device and syncs when the internet is back.','inf'); }catch(e){} },4500);
 }
 
 function updateUserBadge(){
@@ -6999,6 +7010,97 @@ var fbSync = {
   pushAgain: false,
   COLS: ['parts','customers','suppliers','sales','purchaseOrders','invoices','pos','priceList','returns','staffUsers','payables','dueSettlements','quotes','auditLog'],
 
+  /* ---------- 📴 offline safety ----------
+     fp = "fingerprint" of each record as it last matched the cloud, saved on this
+     device (localStorage 'neme_sync_fp'). After a restart, if a record's local copy
+     no longer matches its fingerprint, it was changed here (e.g. a sale made with no
+     internet) and has not reached the cloud yet - so the older cloud copy must not
+     overwrite it, and it gets sent instead. */
+  fp: {},              // colName -> { docId: fingerprint }
+  fpMeta: null,        // fingerprint of settings + customer totals at last sync
+  inflight: 0,         // batches sent but not yet confirmed by the cloud
+  pendingSince: 0,     // when unconfirmed changes started waiting (0 = all confirmed)
+  leftover: false,     // unsent changes from an earlier session still waiting
+
+  canon: function(v){  // JSON with sorted keys, so key order never counts as a change
+    if(v===null||typeof v!=='object') return JSON.stringify(v===undefined?null:v);
+    if(Array.isArray(v)) return '['+v.map(function(x){ return fbSync.canon(x); }).join(',')+']';
+    var ks=Object.keys(v).sort(), out=[];
+    for(var i=0;i<ks.length;i++){ var x=v[ks[i]]; if(x===undefined||typeof x==='function') continue; out.push(JSON.stringify(ks[i])+':'+fbSync.canon(x)); }
+    return '{'+out.join(',')+'}';
+  },
+  hash: function(str){ // cyrb53 - fast 53-bit string hash
+    var h1=0xdeadbeef, h2=0x41c6ce57;
+    for(var i=0,ch;i<str.length;i++){ ch=str.charCodeAt(i); h1=Math.imul(h1^ch,2654435761); h2=Math.imul(h2^ch,1597334677); }
+    h1=Math.imul(h1^(h1>>>16),2246822507); h1^=Math.imul(h2^(h2>>>13),3266489909);
+    h2=Math.imul(h2^(h2>>>16),2246822507); h2^=Math.imul(h1^(h1>>>13),3266489909);
+    return (4294967296*(2097151&h2)+(h1>>>0)).toString(36);
+  },
+  fpOf: function(rec){ return this.hash(this.canon(this.clean(rec))); },
+  metaFpOf: function(){ return this.hash(this.canon(this.clean({settings:DB.settings||{},customerStats:DB.customerStats||{}}))); },
+  fpLoad: function(){
+    try{
+      var o=JSON.parse(localStorage.getItem('neme_sync_fp')||'null'), cfg=this.getConfig()||{};
+      if(o&&o.v===1&&(!o.project||o.project===cfg.projectId)){ this.fp=o.fp||{}; this.fpMeta=o.meta||null; }
+    }catch(e){}
+  },
+  fpSave: function(now){
+    var self=this;
+    clearTimeout(this._fpTimer); this._fpTimer=null;
+    function write(){
+      self._fpTimer=null;
+      try{ localStorage.setItem('neme_sync_fp',JSON.stringify({v:1,project:(self.getConfig()||{}).projectId,fp:self.fp,meta:self.fpMeta})); }
+      catch(e){ console.warn('sync fingerprints not saved:',e); }
+    }
+    if(now) write(); else this._fpTimer=setTimeout(write,1500);
+  },
+
+  // Status pill: tells the shop whether everything has reached the cloud
+  showSyncStatus: function(){
+    if(navigator.onLine===false){ this.setStatus('📴 Offline','#B7791F'); return; }
+    if(!this.db){ this.setStatus(this.booting?'☁️ Connecting…':'☁️ Offline (SDK failed)',this.booting?'#66727F':'#D64545'); return; }
+    if(!this.ready){
+      if(this.auth&&!this.auth.currentUser) this.setStatus('☁️ Tap to sign in','#F2A50C');
+      else this.setStatus('☁️ Syncing…','#66727F');
+      return;
+    }
+    if(this.pendingSince){
+      if(Date.now()-this.pendingSince>15000) this.setStatus('⏳ Waiting to sync','#B7791F');
+      else this.setStatus('☁️ Saving…','#66727F');
+      return;
+    }
+    this.setStatus('☁️ Synced','#1F9D55');
+  },
+  markPending: function(){
+    var self=this;
+    if(!this.pendingSince) this.pendingSince=Date.now();
+    if(!this._pendTick) this._pendTick=setInterval(function(){
+      if(self.pendingSince) self.showSyncStatus(); else { clearInterval(self._pendTick); self._pendTick=null; }
+    },5000);
+  },
+  settleIfDone: function(){
+    if(this.inflight<=0 && !this.leftover){ this.inflight=0; this.pendingSince=0; }
+    this.showSyncStatus();
+  },
+  // Changes saved in an earlier session (e.g. offline) that Firestore is still holding
+  watchLeftover: function(){
+    var self=this, p=null;
+    try{ p=this.db.waitForPendingWrites&&this.db.waitForPendingWrites(); }catch(e){}
+    if(!p||!p.then) return;
+    this.leftover=true; this.markPending();
+    p.then(function(){ self.leftover=false; self.settleIfDone(); },function(){ self.leftover=false; self.settleIfDone(); });
+  },
+  // Resolves once every change has reached the cloud (or after maxMs)
+  waitForSync: function(maxMs){
+    var self=this, t0=Date.now();
+    return new Promise(function(resolve){
+      (function check(){
+        if(!(self.ready&&self.db) || (!self.pushing&&!self.pushTimer&&!self.pendingSince) || Date.now()-t0>(maxMs||20000)) return resolve();
+        setTimeout(check,400);
+      })();
+    });
+  },
+
   // Remove any local records that were deleted elsewhere; never let them re-sync.
   applyTombstones: function(){
     var self=this, changed=false;
@@ -7038,37 +7140,53 @@ var fbSync = {
       el=document.createElement('div');
       el.id='fb-status';
       el.style.cssText='position:fixed;bottom:12px;right:12px;z-index:9999;font-size:11px;font-weight:600;padding:6px 12px;border-radius:99px;background:#1B2530;color:#fff;box-shadow:0 2px 8px rgba(0,0,0,.25);cursor:pointer';
-      el.onclick=function(){ if(fbSync.auth&&!fbSync.auth.currentUser) fbSync.showLogin(); };
+      el.onclick=function(){
+        if(fbSync.auth&&!fbSync.auth.currentUser){ fbSync.showLogin(); return; }
+        if(navigator.onLine===false||fbSync.pendingSince) toast('📴 Sales, stock and dues are saved on this device. They go to the cloud by themselves when the internet is back.','inf');
+      };
       document.body.appendChild(el);
     }
     el.textContent=txt;
+    el.title=/Offline|Waiting/.test(txt)?'Saved on this device - syncs by itself when the internet is back (tap for details)':'';
     el.style.background=color||'#1B2530';
   },
 
   boot: function(){
     var cfg=this.getConfig();
     if(!cfg) return; // no config -> pure local mode, nothing changes
-    this.setStatus('☁️ Connecting…','#66727F');
-    // load SDK scripts once, then init
+    if(this.db||this.booting) return; // already connected / connecting
+    this.booting=true;
+    this.showSyncStatus();
+    // Load the SDK (from the internet, or from the copy saved on this device for
+    // offline use). Files that already loaded are skipped, so this can run again
+    // when the internet comes back (see the 'online' listener).
     var base='https://www.gstatic.com/firebasejs/10.14.1/';
-    var files=['firebase-app-compat.js','firebase-auth-compat.js','firebase-firestore-compat.js'];
-    var loaded=0, self=this;
-    files.forEach(function(f){
+    var need=[];
+    if(!window.firebase) need.push('firebase-app-compat.js');
+    if(!(window.firebase&&firebase.auth)) need.push('firebase-auth-compat.js');
+    if(!(window.firebase&&firebase.firestore)) need.push('firebase-firestore-compat.js');
+    var left=need.length, failed=false, self=this;
+    if(!left){ this.booting=false; this.init(cfg); return; }
+    need.forEach(function(f){
       var s=document.createElement('script');
       s.src=base+f;
-      s.onload=function(){ loaded++; if(loaded===files.length) self.init(cfg); };
-      s.onerror=function(){ self.setStatus('☁️ Offline (SDK failed)','#D64545'); };
+      s.async=false; // run in order: app first, then auth + firestore
+      s.onload=function(){ left--; if(left===0&&!failed){ self.booting=false; self.init(cfg); } };
+      s.onerror=function(){ s.remove(); if(!failed){ failed=true; self.booting=false; self.showSyncStatus(); } };
       document.head.appendChild(s);
     });
   },
 
   init: function(cfg){
     var self=this;
+    if(this.db) return; // already started
     try{
-      firebase.initializeApp(cfg);
+      if(!(firebase.apps&&firebase.apps.length)) firebase.initializeApp(cfg);
       this.auth=firebase.auth();
       this.db=firebase.firestore();
-      try{ this.db.enablePersistence({synchronizeTabs:true}); }catch(e){}
+      // keep a copy of the cloud data + any unsent changes on this device
+      // (works with no internet and survives closing the app)
+      try{ var pp=this.db.enablePersistence({synchronizeTabs:true}); if(pp&&pp.catch) pp.catch(function(e){ console.warn('offline cache not available:',e&&e.code); }); }catch(e){}
       this.auth.onAuthStateChanged(function(user){
         if(user){ self.hideLogin(); self.start(); }
         else { self.ready=false; self.setStatus('☁️ Tap to sign in','#F2A50C'); self.showLogin(); }
@@ -7110,9 +7228,10 @@ var fbSync = {
   /* ---------- start listeners after login ---------- */
   start: function(){
     var self=this;
-    this.setStatus('☁️ Syncing…','#66727F');
+    this.fpLoad(); // fingerprints from the last session - protects changes made offline
+    this.showSyncStatus();
     var pending=this.COLS.length+1;
-    function armed(){ pending--; if(pending===0){ self.ready=true; self.setStatus('☁️ Synced','#1F9D55'); self.schedulePush(); autoCheckDuplicatesAfterSync(); } }
+    function armed(){ pending--; if(pending===0){ self.ready=true; self.showSyncStatus(); self.schedulePush(); self.watchLeftover(); autoCheckDuplicatesAfterSync(); } }
 
     this.COLS.forEach(function(col){
       self.shadow[col]=self.shadow[col]||{};
@@ -7124,7 +7243,7 @@ var fbSync = {
         if(firstSnap && window._seededFresh && (col==='parts'||col==='suppliers') && snap.size>0){
           DB[col]=[];
         }
-        var changed=false;
+        var changed=false, fpTouched=false;
         snap.docChanges().forEach(function(ch){
           if(ch.doc.metadata.hasPendingWrites) return; // our own local write echoing back
           var id=ch.doc.id;
@@ -7132,6 +7251,7 @@ var fbSync = {
             var before=(DB[col]||[]).length;
             DB[col]=(DB[col]||[]).filter(function(r){ return String(r.id)!==id; });
             delete self.shadow[col][id];
+            if(self.fp[col]&&self.fp[col][id]!==undefined){ delete self.fp[col][id]; fpTouched=true; }
             if(DB[col].length!==before) changed=true;
           } else {
             if(self.tomb[id]){
@@ -7152,15 +7272,24 @@ var fbSync = {
             // (Fixes phone edits being reverted by the reconnect snapshot after
             // the camera suspends the app.)
             var locallyDirty = at>-1 && prevShadow!==undefined && localStr!==prevShadow;
+            // 📴 After a restart there is no in-memory copy yet, so use the fingerprint
+            // saved on this device: if this record changed HERE since it last synced
+            // (e.g. stock or dues changed by a sale made with no internet), keep it.
+            if(!locallyDirty && at>-1 && prevShadow===undefined && localStr!==remoteStr){
+              var savedFp=(self.fp[col]||{})[id];
+              if(savedFp){ var localFp=self.fpOf(arr[at]); if(localFp!==savedFp && localFp!==self.fpOf(rec)) locallyDirty=true; }
+            }
             if(locallyDirty && localStr!==remoteStr){
               console.log('⏳ keeping unpushed local edit for',col,id);
               // do NOT update shadow - so the next push still sees the local change
             } else {
               self.shadow[col][id]=remoteStr;
+              (self.fp[col]=self.fp[col]||{})[id]=self.fpOf(rec); fpTouched=true;
               if(localStr!==remoteStr){ if(at>-1) arr[at]=rec; else arr.push(rec); changed=true; }
             }
           }
         });
+        if(fpTouched) self.fpSave();
         if(changed && self.ready){
           persistLocal();
           refreshActivePanel();
@@ -7175,14 +7304,20 @@ var fbSync = {
       if(!doc.metadata.hasPendingWrites && doc.exists){
         var m=doc.data();
         if(typeof m.billSeq==='number' && m.billSeq>(DB.billSeq||0)) DB.billSeq=m.billSeq;
-        if(m.settings) DB.settings=m.settings;
-        if(m.customerStats) DB.customerStats=m.customerStats;
+        // 📴 keep this device's settings / customer totals if they changed here since
+        // the last sync (e.g. sales made offline) - they get sent up instead
+        var metaDirty=!!(fbSync.fpMeta && fbSync.metaFpOf()!==fbSync.fpMeta);
+        if(!metaDirty){
+          if(m.settings) DB.settings=m.settings;
+          if(m.customerStats) DB.customerStats=m.customerStats;
+          fbSync.fpMeta=fbSync.metaFpOf(); fbSync.fpSave();
+        } else console.log('⏳ keeping unpushed local settings / customer totals');
         if(m.tombstones){
           // merge remote tombstones with ours and purge any resurrected records
           Object.keys(m.tombstones).forEach(function(id){ fbSync.tomb[id]=m.tombstones[id]; });
           fbSync.applyTombstones();
         }
-        fbSync.shadow._meta=JSON.stringify({billSeq:DB.billSeq||0,settings:DB.settings||{},customerStats:DB.customerStats||{},tombstones:fbSync.tomb});
+        fbSync.shadow._meta=metaDirty?undefined:JSON.stringify({billSeq:DB.billSeq||0,settings:DB.settings||{},customerStats:DB.customerStats||{},tombstones:fbSync.tomb});
       }
       if(firstMeta){ firstMeta=false; armed(); }
     }, function(err){ console.error('meta listener error',err); });
@@ -7208,17 +7343,19 @@ var fbSync = {
     this.pushTimer=setTimeout(function(){ self.pushDiff(); }, 900);
   },
 
-  pushDiff: async function(){
+  pushDiff: function(){
     if(!this.ready) return;
     if(this.pushing){ this.pushAgain=true; return; }
     this.pushing=true;
+    this.pushTimer=null;
     var self=this;
     try{
       this.ensureIds();
       this.applyTombstones(); // never push records that were deleted elsewhere
-      var writes=[]; // {col,id,data} or {col,id,del:true}
+      var writes=[]; // {col,id,data,fp} or {col,id,del:true}
       this.COLS.forEach(function(col){
         var sh=self.shadow[col]=self.shadow[col]||{};
+        var fpc=self.fp[col]||{};
         var seen={};
         (DB[col]||[]).forEach(function(r){
           if(!r||r.id===undefined) return;
@@ -7227,7 +7364,12 @@ var fbSync = {
           seen[id]=1;
           var data=self.clean(r);
           var str=JSON.stringify(data);
-          if(sh[id]!==str){ writes.push({col:col,id:id,data:data}); sh[id]=str; }
+          if(sh[id]===str) return; // the cloud already has exactly this
+          var f=self.hash(self.canon(data));
+          // not seen in the cloud yet this session AND unchanged since it last synced:
+          // don't overwrite the cloud with this device's older copy
+          if(sh[id]===undefined && fpc[id]===f) return;
+          writes.push({col:col,id:id,data:data,fp:f}); sh[id]=str;
         });
         Object.keys(sh).forEach(function(id){
           if(!seen[id]){
@@ -7248,21 +7390,16 @@ var fbSync = {
       // meta
       var metaNow=JSON.stringify({billSeq:DB.billSeq||0,settings:DB.settings||{},customerStats:DB.customerStats||{},tombstones:this.tomb});
       if(this.shadow._meta!==metaNow){
-        writes.push({col:'meta',id:'main',data:JSON.parse(metaNow)});
+        writes.push({col:'meta',id:'main',data:JSON.parse(metaNow),metaFp:this.metaFpOf()});
         this.shadow._meta=metaNow;
       }
       if(writes.length){
-        this.setStatus('☁️ Saving… ('+writes.length+')','#66727F');
-        for(var i=0;i<writes.length;i+=400){
-          var batch=this.db.batch();
-          writes.slice(i,i+400).forEach(function(w){
-            var ref=self.db.collection(w.col).doc(w.id);
-            if(w.del) batch.delete(ref); else batch.set(ref,w.data);
-          });
-          await batch.commit();
-        }
+        // 📴 Don't wait for the cloud here. With the offline cache on, Firestore saves each
+        // change on this device straight away and delivers it when the internet is back
+        // (even after a restart) - so every sale made offline gets queued, not just the first.
+        for(var i=0;i<writes.length;i+=400) this.commitChunk(writes.slice(i,i+400));
       }
-      this.setStatus('☁️ Synced','#1F9D55');
+      this.showSyncStatus();
     }catch(e){
       console.error('push failed:',e);
       this.setStatus('☁️ Sync error - will retry','#D64545');
@@ -7273,6 +7410,40 @@ var fbSync = {
       this.pushing=false;
       if(this.pushAgain){ this.pushAgain=false; this.schedulePush(); }
     }
+  },
+
+  // Send one batch; when the cloud confirms it, remember these records as synced
+  commitChunk: function(chunk){
+    var self=this, batch=this.db.batch();
+    chunk.forEach(function(w){
+      var ref=self.db.collection(w.col).doc(w.id);
+      if(w.del) batch.delete(ref); else batch.set(ref,w.data);
+    });
+    this.inflight++; this.markPending();
+    var p;
+    try{ p=batch.commit(); }catch(e){ p=Promise.reject(e); }
+    p.then(function(){
+      self.inflight--;
+      chunk.forEach(function(w){
+        if(w.col==='meta'){ self.fpMeta=w.metaFp; return; }
+        var m=self.fp[w.col]=self.fp[w.col]||{};
+        if(w.del) delete m[w.id]; else m[w.id]=w.fp;
+      });
+      self.fpSave();
+      self.settleIfDone();
+    },function(e){
+      self.inflight--;
+      console.error('push failed:',e);
+      // let just these records be sent again on the next push
+      chunk.forEach(function(w){
+        if(w.col==='meta'){ self.shadow._meta=undefined; return; }
+        var sh=self.shadow[w.col]=self.shadow[w.col]||{};
+        if(w.del) sh[w.id]='__retry_delete__'; else delete sh[w.id];
+      });
+      self.settleIfDone();
+      self.setStatus('☁️ Sync error - will retry','#D64545');
+      setTimeout(function(){ self.schedulePush(); }, 5000);
+    });
   }
 };
 
@@ -7435,6 +7606,7 @@ function dedupeParts(){
   +'#m-sub{font-size:11px;color:#9FB0BF;margin-top:2px}'
   +'#m-desk{position:absolute;right:12px;top:calc(env(safe-area-inset-top,0px) + 10px);background:rgba(255,255,255,.12);color:#fff;border:none;border-radius:8px;font-size:11px;font-weight:600;padding:8px 11px}'
   +'#m-theme{position:absolute;right:98px;top:calc(env(safe-area-inset-top,0px) + 10px);background:rgba(255,255,255,.12);color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;padding:8px 10px}'
+  +'#m-install{position:absolute;right:182px;top:calc(env(safe-area-inset-top,0px) + 10px);background:var(--acc);color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;padding:8px 10px}'
   +'#m-logout{position:absolute;right:140px;top:calc(env(safe-area-inset-top,0px) + 10px);background:rgba(255,255,255,.12);color:#fff;border:none;border-radius:8px;font-size:14px;font-weight:600;padding:8px 10px}'
   +'#m-main{padding:calc(env(safe-area-inset-top,0px) + 64px) 0 calc(env(safe-area-inset-bottom,0px) + 74px)}'
   +'.m-strip{display:flex;gap:8px;padding:12px 12px 4px;overflow-x:auto;-webkit-overflow-scrolling:touch}'
@@ -7527,7 +7699,8 @@ function initMobileMode(){
    '<div id="m-head"><div id="m-title">🔧 NEME AUTO</div><div id="m-sub">Live shop view</div>'
    +'<button id="m-logout" onclick="logoutUser()" title="Sign out">&#128274;</button>'
    +'<button id="m-theme" onclick="toggleTheme()" title="Toggle theme">'+(document.documentElement.getAttribute('data-theme')==='light'?'🌙':'☀️')+'</button>'
-   +'<button id="m-desk" onclick="sessionStorage.setItem(\'neme_force_desktop\',\'1\');location.reload()">🖥️ Desktop</button></div>'
+   +'<button id="m-desk" onclick="sessionStorage.setItem(\'neme_force_desktop\',\'1\');location.reload()">🖥️ Desktop</button>'
+   +'<button id="m-install" onclick="neInstallApp()" title="Install NEME POS on this phone" style="display:'+(window._neCanInstall?'':'none')+'">📲</button></div>'
    +'<div id="m-main">'
    +'<div id="m-page-inv">'
    +'<div class="m-strip" id="m-inv-stats"></div>'
@@ -7883,7 +8056,48 @@ try{ fbSync.boot(); }catch(e){ console.warn('fbSync boot skipped:',e); }
 // pending local changes get pushed - iOS suspends timers while backgrounded
 document.addEventListener('visibilitychange', function(){
   if(document.visibilityState==='visible' && window.fbSync && fbSync.ready) fbSync.schedulePush();
+  if(document.visibilityState==='hidden' && window.fbSync && fbSync._fpTimer) fbSync.fpSave(true); // app going to background - save sync fingerprints now
 });
+window.addEventListener('pagehide',function(){ try{ if(fbSync._fpTimer) fbSync.fpSave(true); }catch(e){} });
+
+/* ============================================================
+   📴 OFFLINE MODE + 📲 INSTALL AS APP
+   - sw.js keeps a copy of the app on this device, so it opens with no internet
+   - sales/stock/dues save on the device; Firestore sends them when back online
+   - "📲 Install App" shows when the browser allows installing NEME POS
+   ============================================================ */
+(function(){
+  if('serviceWorker' in navigator && /^https?:$/.test(location.protocol)){
+    var reg=function(){ navigator.serviceWorker.register('sw.js').catch(function(e){ console.warn('Offline mode not available:',e); }); };
+    if(document.readyState==='complete') reg(); else window.addEventListener('load',reg);
+  }
+  var deferred=null;
+  function showInstall(on){
+    window._neCanInstall=!!on;
+    ['btn-install','m-install'].forEach(function(id){ var b=document.getElementById(id); if(b) b.style.display=on?'':'none'; });
+  }
+  window.neInstallApp=function(){
+    if(!deferred){ toast('Open your browser menu and choose "Install app" or "Add to Home screen"','inf'); return; }
+    var e=deferred; deferred=null; showInstall(false);
+    try{ e.prompt(); }catch(err){}
+    if(e.userChoice&&e.userChoice.then) e.userChoice.then(function(r){ if(r&&r.outcome==='accepted') toast('📲 Installing NEME POS…','ok'); }).catch(function(){});
+  };
+  window.addEventListener('beforeinstallprompt',function(e){ e.preventDefault(); deferred=e; showInstall(true); });
+  window.addEventListener('appinstalled',function(){ deferred=null; showInstall(false); try{ toast('✅ NEME POS installed - open it from your home screen or desktop','ok'); }catch(e){} });
+  // keep the cloud status pill honest when the connection drops / comes back
+  var lastOffTip=0;
+  window.addEventListener('offline',function(){
+    try{ fbSync.showSyncStatus(); }catch(e){}
+    if(Date.now()-lastOffTip>120000){ lastOffTip=Date.now(); try{ toast('📴 No internet - keep billing. Everything saves on this device and syncs when the internet is back.','inf'); }catch(e){} }
+  });
+  window.addEventListener('online',function(){
+    try{
+      if(!fbSync.db) fbSync.boot();          // app was opened offline: connect now, no refresh needed
+      else if(fbSync.ready) fbSync.schedulePush();
+      fbSync.showSyncStatus();
+    }catch(e){}
+  });
+})();
 
 </script>
 <script>
@@ -9310,7 +9524,8 @@ async function bkRestoreJson(json,label){
       ['parts','customers','suppliers','sales','pos','purchaseOrders','invoices','priceList','returns','staffUsers','payables','dueSettlements','quotes'].forEach(function(k){if(data[k])DB[k]=data[k];});
       if(data.billSeq!=null)DB.billSeq=data.billSeq;
       logAudit('backup_restored',{backup:label});saveDB();toast('♻️ Restoring and syncing… please wait','inf');
-      var t0=Date.now();await new Promise(function(r){var iv=setInterval(function(){if(!(window.fbSync&&(fbSync.pushing||fbSync.pushTimer))||Date.now()-t0>20000){clearInterval(iv);r();}},500);});
+      await new Promise(function(r){setTimeout(r,1200);}); // let the change be queued for the cloud
+      if(window.fbSync&&fbSync.waitForSync) await fbSync.waitForSync(20000);
       location.reload();
     }catch(e){toast('Restore failed: '+e.message,'err');}
   });
