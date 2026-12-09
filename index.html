@@ -239,6 +239,7 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
     <button class="tnav" data-panel="quotes" id="tnav-quotes">&#128196; Quotes</button>
     <button class="tnav" data-panel="activity" id="tnav-activity" style="display:none">&#128220; Activity</button>
     <button class="tnav" data-panel="debtors" id="tnav-debtors">&#128181; Debtors</button>
+    <button class="tnav" data-panel="estate" id="tnav-estate">&#127981; Estate Issue</button>
     <button class="tnav" data-panel="creditors" id="tnav-creditors" style="display:none">&#128210; Creditors</button>
     <button class="tnav" data-panel="staff" id="tnav-staff" style="display:none">&#128101; Staff</button>
   </div>
@@ -387,6 +388,63 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
       <select id="dbt-sort" style="width:auto"><option value="bal">Highest balance</option><option value="age">Oldest due</option><option value="name">Name A-Z</option></select>
     </div>
     <div id="dbt-body"></div>
+  </div>
+</div>
+
+<div class="panel" id="panel-estate">
+  <div class="ph">
+    <div class="pt">&#127981; Estate Issue</div>
+    <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn bs bsm est-tab" data-esttab="new">&#10133; New Issue Note</button>
+      <button class="btn bs bsm est-tab" data-esttab="list">&#128203; Issue Notes</button>
+      <button class="btn bs bsm" id="est-monthly" title="One bill for all goods an estate took in a month">&#128467; Monthly Bill</button>
+    </div>
+  </div>
+  <div class="pb">
+    <div id="est-new-wrap" style="max-width:1100px">
+      <div class="muted" style="font-size:12px;margin-bottom:10px">Issue goods to an estate on credit. Stock is reduced, the amount is added to the estate's balance (see <strong>Debtors &rarr; Estates</strong>), and an A4 <strong>Goods Issue Note</strong> is printed with signature lines.</div>
+      <div class="fgrid" style="grid-template-columns:repeat(auto-fit,minmax(200px,1fr))">
+        <div class="fg"><label>Estate *</label><div style="display:flex;gap:6px"><select id="est-cust" style="flex:1"></select><button class="btn bs bsm" id="est-newcust" title="Add a new estate">+ New</button></div></div>
+        <div class="fg"><label>Division / Department</label><input id="est-div" placeholder="e.g. Upper Division / Factory"></div>
+        <div class="fg"><label>PO / Order No</label><input id="est-po" placeholder="e.g. PO-2291"></div>
+        <div class="fg"><label>Requisition / Indent No</label><input id="est-req" placeholder="optional"></div>
+        <div class="fg"><label>Vehicle / Machine</label><input id="est-veh" list="est-vehs" placeholder="e.g. Tractor NE-1234"><datalist id="est-vehs"></datalist></div>
+        <div class="fg"><label>Collected by</label><input id="est-by" placeholder="Driver / storekeeper name"></div>
+        <div class="fg"><label>Issue Date</label><input id="est-date" type="date"></div>
+        <div class="fg"><label>Note (printed)</label><input id="est-note" placeholder="optional"></div>
+      </div>
+      <div id="est-cust-info" style="margin:8px 0"></div>
+      <div style="font-family:Rajdhani,sans-serif;font-weight:700;margin:12px 0 6px">Items</div>
+      <div style="display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap">
+        <input id="est-add" list="est-parts" placeholder="Type part name / SKU or scan barcode, then press Enter..." style="flex:1;min-width:220px"><datalist id="est-parts"></datalist>
+        <button class="btn bs bsm" id="est-add-btn">+ Add item</button>
+      </div>
+      <div class="tw"><table><thead><tr><th>#</th><th>Part No</th><th>Description</th><th>In Stock</th><th>Qty</th><th>Unit Price</th><th>Amount</th><th></th></tr></thead><tbody id="est-items"></tbody></table></div>
+      <div style="display:flex;gap:16px;flex-wrap:wrap;justify-content:space-between;align-items:flex-start;margin-top:12px">
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:13px">
+          <label style="display:flex;gap:6px;align-items:center;cursor:pointer"><input type="checkbox" id="est-showprice" checked style="width:auto"> Show prices on the printed note</label>
+          <label style="display:flex;gap:6px;align-items:center">Copies: <select id="est-copies" style="width:auto"><option value="2">2 (Estate + Shop)</option><option value="1">1</option><option value="3">3</option></select></label>
+        </div>
+        <div style="min-width:260px">
+          <div class="crow"><span>Subtotal</span><span class="mono" id="est-sub">Rs. 0.00</span></div>
+          <div class="crow"><span>Discount</span><span style="display:flex;align-items:center;gap:4px"><input id="est-disc" type="number" min="0" max="100" step="0.01" value="0" style="width:60px;padding:3px 5px;text-align:center">%<span class="mono" id="est-da" style="margin-left:6px;color:var(--grn)"></span></span></div>
+          <div class="crow tot"><span>TOTAL</span><span class="mono" id="est-total" style="font-size:16px;color:var(--acc)">Rs. 0.00</span></div>
+        </div>
+      </div>
+      <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap">
+        <button class="btn bs" id="est-clear">Clear</button>
+        <button class="btn bs" id="est-issue-noprint">&#10004; Issue (no print)</button>
+        <button class="btn bp" id="est-issue">&#128424; Issue &amp; Print Note</button>
+      </div>
+    </div>
+    <div id="est-list-wrap" style="display:none">
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center">
+        <select id="est-f-cust" style="width:auto"></select>
+        <input id="est-f-month" type="month" style="width:auto" title="Filter by month">
+        <input id="est-f-search" placeholder="Search note no / PO / vehicle / part..." style="min-width:220px;flex:1;max-width:360px">
+      </div>
+      <div id="est-list-body"></div>
+    </div>
   </div>
 </div>
 
@@ -2337,7 +2395,7 @@ function switchPanel(id){
   ge('panel-'+id).classList.add('active');
   var nb=document.querySelector('.tnav[data-panel="'+id+'"]');
   if(nb)nb.classList.add('active');
-  var fn={pos:function(){renderCats();renderProds();renderCustDrop();},inventory:renderInv,customers:function(){renderCustList();renderCustDrop();},bills:renderBills,pricelist:renderPriceList,invoices:initInvPanel,reports:renderReports,finder:initVinSearchPanel,home:renderHome,staff:renderStaffManageList,creditors:renderCreditors,debtors:renderDebtors,quotes:renderQuotes,activity:renderActivity};
+  var fn={pos:function(){renderCats();renderProds();renderCustDrop();},inventory:renderInv,customers:function(){renderCustList();renderCustDrop();},bills:renderBills,pricelist:renderPriceList,invoices:initInvPanel,reports:renderReports,finder:initVinSearchPanel,home:renderHome,staff:renderStaffManageList,creditors:renderCreditors,debtors:renderDebtors,quotes:renderQuotes,activity:renderActivity,estate:renderEstate};
   if(fn[id])fn[id]();
 }
 
@@ -2347,7 +2405,7 @@ function refreshActivePanel(){
     if(!document.body.classList.contains('unlocked')) return; // don't render real data before login
     if(document.body.classList.contains('mobile-mode')){ if(typeof mRender==='function') mRender(); return; }
     var id = window._activePanel || 'home';
-    var fn={pos:function(){renderCats();renderProds();renderCustDrop();},inventory:renderInv,customers:function(){renderCustList();renderCustDrop();},bills:renderBills,pricelist:renderPriceList,reports:renderReports,home:renderHome,staff:renderStaffManageList,creditors:renderCreditors,debtors:renderDebtors,quotes:renderQuotes,activity:renderActivity};
+    var fn={pos:function(){renderCats();renderProds();renderCustDrop();},inventory:renderInv,customers:function(){renderCustList();renderCustDrop();},bills:renderBills,pricelist:renderPriceList,reports:renderReports,home:renderHome,staff:renderStaffManageList,creditors:renderCreditors,debtors:renderDebtors,quotes:renderQuotes,activity:renderActivity,estate:renderEstate};
     if(fn[id])fn[id]();
   }catch(e){console.warn('refresh error',e);}
 }
@@ -10031,6 +10089,253 @@ function invDupText(d){return 'Invoice <strong>'+upEsc(d.invoiceNo||d.number||''
   };
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',function(){setTimeout(wire,800);});else setTimeout(wire,800);
   setTimeout(wire,2500);
+})();
+</script>
+<script>
+// ===== ESTATE ISSUE (goods issued to estates on credit, with its own A4 Goods Issue Note) =====
+// Each issue is saved as a normal credit sale (kind:'estate') so stock, the estate's balance,
+// Debtors, statements, Bills, Reports and cloud sync all keep working with no extra plumbing.
+var EST={tab:'new',items:[]};
+function estEstates(){return (DB.customers||[]).filter(function(c){return c.type==='Estate';}).sort(function(a,b){return dbtName(a).localeCompare(dbtName(b));});}
+function estIssues(){return (DB.sales||[]).filter(function(s){return s.kind==='estate';});}
+function estNextNo(){var m=0;estIssues().forEach(function(s){var n=parseInt(String(s.issueNo||'').replace(/\D/g,''),10);if(n>m)m=n;});return 'EI-'+String(m+1).padStart(4,'0');}
+function estPart(id){return DB.parts.find(function(x){return x.id===id;});}
+function estFindPart(text){
+  var t=String(text||'').trim().toLowerCase();if(!t)return null;
+  return DB.parts.find(function(x){return (x.name+' ('+x.sku+')').toLowerCase()===t;})
+    ||DB.parts.find(function(x){return String(x.sku).toLowerCase()===t||(x.barcode&&String(x.barcode).toLowerCase()===t);})
+    ||DB.parts.find(function(x){return String(x.name).toLowerCase()===t;});
+}
+function estAdd(text){
+  var raw=text!=null?text:ge('est-add').value;if(!String(raw).trim())return;
+  var p=estFindPart(raw);
+  if(!p){toast('No product matches "'+raw+'" — pick one from the list','err');return;}
+  if(!(p.qty>0)){toast(p.name+' is out of stock','err');return;}
+  var ex=EST.items.find(function(i){return i.pid===p.id;});
+  if(ex){if(ex.qty>=p.qty){toast('Only '+p.qty+' in stock','err');return;}ex.qty++;}
+  else EST.items.push({pid:p.id,name:p.name,sku:p.sku,qty:1,price:Number(p.price)||0,cost:Number(p.cost)||0});
+  ge('est-add').value='';estRenderItems();ge('est-add').focus();
+}
+function estCalc(){
+  var sub=EST.items.reduce(function(a,i){return a+(Number(i.qty)||0)*(Number(i.price)||0);},0);
+  var d=Math.min(100,Math.max(0,parseFloat(ge('est-disc').value)||0)),da=Math.round(sub*d)/100,tot=Math.round((sub-da)*100)/100;
+  ge('est-sub').textContent=fmt(sub);ge('est-da').textContent=da>0?'-'+fmt(da):'';ge('est-total').textContent=fmt(tot);
+  return {sub:sub,disc:d,da:da,tot:tot};
+}
+function estRenderItems(){
+  ge('est-items').innerHTML=EST.items.map(function(i,n){
+    var p=estPart(i.pid),st=p?p.qty:0,bad=i.qty>st;
+    return '<tr><td>'+(n+1)+'</td><td class="mono">'+upEsc(i.sku)+'</td><td style="font-weight:600">'+upEsc(i.name)+'</td>'
+      +'<td class="mono" style="color:'+(bad?'#ff5a5a':'var(--mut)')+'">'+st+'</td>'
+      +'<td><input class="esti-qty" data-n="'+n+'" type="number" min="1" value="'+i.qty+'" style="width:64px"></td>'
+      +'<td><input class="esti-price" data-n="'+n+'" type="number" min="0" step="0.01" value="'+Number(i.price).toFixed(2)+'" style="width:100px"></td>'
+      +'<td class="price">'+fmt(i.qty*i.price)+'</td><td><button class="btn bd bsm esti-del" data-n="'+n+'">&#10005;</button></td></tr>';
+  }).join('')||'<tr><td colspan="8" class="muted" style="text-align:center;padding:18px">No items yet — type a part name / SKU above or scan a barcode</td></tr>';
+  estCalc();
+}
+function estCustChanged(){
+  var c=dbtCust(ge('est-cust').value),info=ge('est-cust-info');
+  ge('est-vehs').innerHTML=c?vehList(c).map(function(v){return '<option value="'+upEsc(vehLabel(v))+'">';}).join(''):'';
+  if(!c){info.innerHTML='';return;}
+  var bal=Number(c.balance)||0,lim=Number(c.credit)||0,od=dbtOverdueAmt(c);
+  info.innerHTML='<div style="display:flex;gap:14px;flex-wrap:wrap;font-size:12px;background:var(--sur2);border:1px solid var(--brd);border-radius:6px;padding:8px 12px">'
+    +'<span>&#127981; <strong>'+upEsc(dbtName(c))+'</strong>'+(c.contact?' — Attn: '+upEsc(c.contact):'')+'</span>'
+    +'<span>Owes now: <strong style="color:'+(bal>0?'#ff5a5a':'inherit')+'">'+fmt(bal)+'</strong></span>'
+    +(od>0?'<span style="color:#ff5a5a">Past due: <strong>'+fmt(od)+'</strong></span>':'')
+    +'<span>Terms: '+dbtTerms(c)+' days</span>'+(lim?'<span>Credit limit: '+fmt(lim)+(bal>lim?' <strong style="color:#ff5a5a">&#9888; over limit</strong>':'')+'</span>':'')+'</div>';
+}
+function estFillCustSelect(sel,allLabel){
+  var cur=sel.value,list=estEstates();
+  sel.innerHTML=(allLabel?'<option value="">'+allLabel+'</option>':'<option value="">'+(list.length?'— Select estate —':'No estates yet — press + New')+'</option>')
+    +list.map(function(c){return '<option value="'+upEsc(c.id)+'">'+upEsc(dbtName(c))+'</option>';}).join('');
+  if(cur&&list.some(function(c){return String(c.id)===String(cur);}))sel.value=cur;
+}
+function renderEstate(){
+  document.querySelectorAll('.est-tab').forEach(function(b){var on=b.getAttribute('data-esttab')===EST.tab;b.classList.toggle('bp',on);b.classList.toggle('bs',!on);});
+  ge('est-new-wrap').style.display=EST.tab==='new'?'':'none';
+  ge('est-list-wrap').style.display=EST.tab==='list'?'':'none';
+  if(EST.tab==='list'){estFillCustSelect(ge('est-f-cust'),'All estates');estRenderList();return;}
+  estFillCustSelect(ge('est-cust'));
+  if(!ge('est-date').value)ge('est-date').value=crToday();
+  ge('est-parts').innerHTML=DB.parts.filter(function(p){return p.qty>0;}).slice(0,4000).map(function(p){return '<option value="'+upEsc(p.name+' ('+p.sku+')')+'">';}).join('');
+  estCustChanged();estRenderItems();
+}
+function estReset(){
+  EST.items=[];['est-div','est-po','est-req','est-veh','est-by','est-note','est-add'].forEach(function(id){ge(id).value='';});
+  ge('est-disc').value=0;ge('est-date').value=crToday();estRenderItems();
+}
+function estIssue(doPrint){
+  var cid=ge('est-cust').value,c=dbtCust(cid);
+  if(!c){toast('Select the estate first','err');ge('est-cust').focus();return;}
+  if(!EST.items.length){toast('Add at least one item','err');return;}
+  for(var k=0;k<EST.items.length;k++){var it=EST.items[k],p=estPart(it.pid);
+    if(!p){toast(it.name+' is no longer in inventory','err');return;}
+    if(!(it.qty>=1)||it.qty>p.qty){toast(it.name+': only '+p.qty+' in stock','err');return;}
+    if(!isValidPrice(it.price)){toast(it.name+': invalid price','err');return;}}
+  var t=estCalc(),date=ge('est-date').value||crToday(),issueNo=estNextNo();
+  var bal=Number(c.balance)||0,lim=Number(c.credit)||0,warn=(lim&&bal+t.tot>lim)?'<br><span style="color:#ff5a5a">&#9888; This takes '+upEsc(dbtName(c))+' over its credit limit ('+fmt(lim)+').</span>':'';
+  var summary=EST.items.map(function(i){return upEsc(i.name)+' ('+i.qty+' x '+fmt(i.price)+')';}).join('<br>');
+  showConfirm('Issue goods to '+upEsc(dbtName(c))+'?','<strong>Issue Note:</strong> '+issueNo+'<br><strong>Items:</strong><br>'+summary+'<br><br><strong>Total on credit:</strong> <span style="font-size:16px;color:var(--acc)">'+fmt(t.tot)+'</span>'+warn,function(){
+    try{
+      var billNo=getNextBillNo(),u=window._currentUser||{};
+      var iso=(date===crToday())?new Date().toISOString():new Date(date+'T12:00:00').toISOString();
+      EST.items.forEach(function(i){var p=estPart(i.pid);if(p)p.qty=Math.max(0,p.qty-i.qty);});
+      var sale={id:'SA'+Date.now(),billNo:billNo,kind:'estate',issueNo:issueNo,date:iso,customer:dbtName(c),custId:c.id,
+        items:EST.items.map(function(i){return {pid:i.pid,name:i.name,sku:i.sku,qty:Number(i.qty),price:Number(i.price),cost:Number(i.cost)||0};}),
+        sub:t.sub,tax:0,disc:t.disc,da:t.da,total:t.tot,pay:'Credit (Account)',note:ge('est-note').value.trim(),printed:!!doPrint,
+        vehicle:ge('est-veh').value.trim(),vehId:'',poRef:ge('est-po').value.trim(),reqNo:ge('est-req').value.trim(),division:ge('est-div').value.trim(),collectedBy:ge('est-by').value.trim(),
+        due:crAddDays(date,dbtTerms(c)),processedBy:u.displayName||u.username||'Unknown'};
+      DB.sales.push(sale);
+      c.balance=(Number(c.balance)||0)+t.tot;
+      try{updateCustomerStats(c.id,sale.customer,t.tot,sale.items.length);}catch(e){}
+      try{logAudit('estate_issue',{note:issueNo,bill:billNo,estate:sale.customer,total:t.tot,items:sale.items.length,po:sale.poRef||''});}catch(e){}
+      try{checkStorageSize();}catch(e){}
+      saveDB();
+      if(doPrint)estPrint(sale.id);
+      estReset();estCustChanged();
+      toast('✅ '+issueNo+' issued to '+sale.customer+' — '+fmt(t.tot)+' added to their account','ok');
+    }catch(e){console.error('Estate issue error',e);toast('❌ Error saving issue: '+e.message,'err');}
+  });
+}
+function estWords(n){
+  var a=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],
+      b=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
+  function w(x){
+    if(x<20)return a[x];
+    if(x<100)return b[Math.floor(x/10)]+(x%10?' '+a[x%10]:'');
+    if(x<1000)return a[Math.floor(x/100)]+' Hundred'+(x%100?' and '+w(x%100):'');
+    if(x<1e6)return w(Math.floor(x/1000))+' Thousand'+(x%1000?' '+w(x%1000):'');
+    if(x<1e9)return w(Math.floor(x/1e6))+' Million'+(x%1e6?' '+w(x%1e6):'');
+    return w(Math.floor(x/1e9))+' Billion'+(x%1e9?' '+w(x%1e9):'');
+  }
+  var cents=Math.round((Number(n)||0)*100),r=Math.floor(cents/100),c=cents%100;
+  return 'Rupees '+(r?w(r):'Zero')+(c?' and Cents '+w(c):'')+' Only';
+}
+var EST_PRINT_CSS='@page{size:A4;margin:12mm}body{padding:0}.en{font-size:12.5px}.en .hd{display:flex;justify-content:space-between;align-items:flex-end;border-bottom:3px solid #000;padding-bottom:8px}'
+  +'.en .shop{font-size:22px;font-weight:bold;letter-spacing:.5px}.en .copy{font-size:11px;font-weight:bold;border:1.5px solid #000;padding:3px 8px;text-transform:uppercase}'
+  +'.en h2{text-align:center;margin:10px 0 8px;font-size:17px;letter-spacing:2px}.en .grid{display:flex;gap:14px}.en .box{flex:1;border:1px solid #999;padding:8px 10px;line-height:1.6}'
+  +'.en .box b{display:inline-block;min-width:120px}.en table.it td{height:22px}.en .tot td,.en .tot th{font-size:14px}.en .words{margin-top:6px;font-style:italic}'
+  +'.en .sig{display:flex;justify-content:space-between;gap:20px;margin-top:46px;text-align:center;font-size:11.5px}.en .sig div{flex:1;border-top:1px solid #000;padding-top:4px}'
+  +'.en .foot{margin-top:14px;font-size:10.5px;color:#333;text-align:center}.pbreak{page-break-after:always;height:0}';
+function estNoteHtml(s,c,copyLabel,showPrice){
+  var sh=upShop(),rows='',n=0;
+  (s.items||[]).forEach(function(i){n++;rows+='<tr><td>'+n+'</td><td>'+upEsc(i.sku||'')+'</td><td>'+upEsc(i.name)+'</td><td class="r">'+i.qty+'</td>'
+    +(showPrice?'<td class="r">'+fmt(i.price).replace('Rs. ','')+'</td><td class="r">'+fmt(i.qty*i.price).replace('Rs. ','')+'</td>':'<td></td>')+'</tr>';});
+  for(;n<8;n++)rows+='<tr><td>&nbsp;</td><td></td><td></td><td></td>'+(showPrice?'<td></td><td></td>':'<td></td>')+'</tr>';
+  var cols=showPrice?6:5,foot='';
+  if(showPrice){
+    if(s.da>0)foot+='<tr><td colspan="5" class="r">Subtotal</td><td class="r">'+fmt(s.sub).replace('Rs. ','')+'</td></tr><tr><td colspan="5" class="r">Discount'+(s.disc?' ('+s.disc+'%)':'')+'</td><td class="r">-'+fmt(s.da).replace('Rs. ','')+'</td></tr>';
+    foot+='<tr class="tot"><th colspan="5" class="r">TOTAL (Rs.)</th><th class="r">'+fmt(s.total).replace('Rs. ','')+'</th></tr>';
+  } else {
+    var q=(s.items||[]).reduce(function(a,i){return a+(Number(i.qty)||0);},0);
+    foot+='<tr class="tot"><th colspan="3" class="r">Total quantity</th><th class="r">'+q+'</th><th></th></tr>';
+  }
+  var cc=c||{};
+  return '<div class="en"><div class="hd"><div><div class="shop">'+upEsc(sh.name)+'</div><div>'+upEsc(sh.addr)+'</div><div>'+(sh.phone?'Tel: '+upEsc(sh.phone):'')+'</div></div><div class="copy">'+upEsc(copyLabel)+'</div></div>'
+    +'<h2>'+(showPrice?'GOODS ISSUE NOTE &amp; CREDIT INVOICE':'GOODS ISSUE / DELIVERY NOTE')+'</h2>'
+    +'<div class="grid"><div class="box"><div style="font-weight:bold;margin-bottom:2px">ISSUED TO</div><div style="font-size:15px;font-weight:bold">'+upEsc(s.customer)+'</div>'
+      +(cc.contact?'<div>Attn: '+upEsc(cc.contact)+'</div>':'')+(cc.addr?'<div>'+upEsc(cc.addr)+'</div>':'')+(cc.phone?'<div>Tel: '+upEsc(cc.phone)+'</div>':'')
+      +(s.division?'<div><b>Division / Dept:</b> '+upEsc(s.division)+'</div>':'')+(s.vehicle?'<div><b>Vehicle / Machine:</b> '+upEsc(s.vehicle)+'</div>':'')+(s.collectedBy?'<div><b>Collected by:</b> '+upEsc(s.collectedBy)+'</div>':'')+'</div>'
+    +'<div class="box"><div><b>Issue Note No:</b> <strong style="font-size:15px">'+upEsc(s.issueNo||'')+'</strong></div><div><b>Invoice / Bill No:</b> '+upEsc(s.billNo||'')+'</div><div><b>Date:</b> '+upEsc(dbtDay(s.date))+'</div>'
+      +(s.poRef?'<div><b>PO / Order No:</b> '+upEsc(s.poRef)+'</div>':'')+(s.reqNo?'<div><b>Requisition No:</b> '+upEsc(s.reqNo)+'</div>':'')
+      +(showPrice?'<div><b>Terms:</b> Credit — '+dbtTerms(cc)+' days</div><div><b>Payment due:</b> '+upEsc(s.due||'')+'</div>':'')+'</div></div>'
+    +'<table class="it"><thead><tr><th style="width:28px">#</th><th style="width:110px">Part No</th><th>Description</th><th class="r" style="width:50px">Qty</th>'+(showPrice?'<th class="r" style="width:95px">Unit Price</th><th class="r" style="width:105px">Amount</th>':'<th style="width:150px">Remarks</th>')+'</tr></thead><tbody>'+rows+foot+'</tbody></table>'
+    +(showPrice?'<div class="words">'+upEsc(estWords(s.total))+'</div>':'')
+    +(s.note?'<div style="margin-top:6px"><strong>Note:</strong> '+upEsc(s.note)+'</div>':'')
+    +'<div class="sig"><div>Issued by<br>'+upEsc(s.processedBy||'')+'</div><div>Received by<br>(Name / Signature / Date)</div><div>Estate Manager / Authorised</div></div>'
+    +'<div class="foot">Goods received in good condition.'+(showPrice?' Please quote the Issue Note No when making payment. Cheques payable to '+upEsc(sh.name)+'.':'')+'</div></div>';
+}
+function estPrint(id,showPrice,copies){
+  var s=dbtSaleOf(id);if(!s)return;
+  if(showPrice==null)showPrice=ge('est-showprice')?ge('est-showprice').checked:true;
+  copies=copies||parseInt(ge('est-copies')?ge('est-copies').value:'2',10)||2;
+  var labels=['Original — Estate Copy','Duplicate — Shop Copy','Triplicate — Office Copy'].slice(0,copies),c=dbtCust(s.custId);
+  upPrint('Issue Note '+(s.issueNo||s.billNo),labels.map(function(l){return estNoteHtml(s,c,l,showPrice);}).join('<div class="pbreak"></div>'),EST_PRINT_CSS);
+}
+function estStatus(s){
+  var c=dbtCust(s.custId);if(!c)return '';
+  var u=dbtUnpaid(c).find(function(x){return x.e.id===s.id;});
+  if(!u)return '<span class="pill" style="border:1px solid var(--grn);color:var(--grn)">Paid</span>';
+  if(u.unpaid<(Number(s.total)||0)-0.01)return '<span class="pill" style="border:1px solid var(--yel);color:var(--yel)">Part paid</span>';
+  return '<span class="pill" style="border:1px solid '+(dbtIsLate(u.e,c)?'#ff5a5a':'var(--blu)')+';color:'+(dbtIsLate(u.e,c)?'#ff5a5a':'var(--blu)')+'">'+(dbtIsLate(u.e,c)?'Overdue':'Unpaid')+'</span>';
+}
+function estRenderList(){
+  var fc=ge('est-f-cust').value,fm=ge('est-f-month').value,q=(ge('est-f-search').value||'').trim().toLowerCase();
+  var list=estIssues().filter(function(s){
+    if(fc&&String(s.custId)!==String(fc))return false;
+    if(fm&&dbtDay(s.date).slice(0,7)!==fm)return false;
+    if(q){var hay=[s.issueNo,s.billNo,s.customer,s.poRef,s.reqNo,s.vehicle,s.division,s.collectedBy].concat((s.items||[]).map(function(i){return i.name+' '+i.sku;})).join(' ').toLowerCase();if(hay.indexOf(q)<0)return false;}
+    return true;}).sort(function(a,b){return String(b.date).localeCompare(String(a.date));});
+  if(!list.length){ge('est-list-body').innerHTML='<div class="muted" style="padding:30px;text-align:center">No estate issue notes'+(fc||fm||q?' match these filters':' yet — create one in <strong>New Issue Note</strong>')+'.</div>';return;}
+  var tot=list.reduce(function(a,s){return a+(Number(s.total)||0);},0);
+  ge('est-list-body').innerHTML='<div class="muted" style="font-size:12px;margin-bottom:8px">'+list.length+' note'+(list.length>1?'s':'')+' · Total <strong>'+fmt(tot)+'</strong></div>'
+    +'<div class="tw"><table><thead><tr><th>Issue Note</th><th>Date</th><th>Estate</th><th>PO / Req</th><th>Vehicle</th><th>Items</th><th>Total</th><th>Status</th><th></th></tr></thead><tbody>'
+    +list.map(function(s){
+      return '<tr><td class="mono" style="font-weight:700">'+upEsc(s.issueNo)+'<div class="muted" style="font-size:10px">Bill '+upEsc(s.billNo)+'</div></td><td class="mono" style="font-size:11px">'+upEsc(dbtDay(s.date))+'</td>'
+        +'<td style="font-weight:600">'+upEsc(s.customer)+(s.division?'<div class="muted" style="font-size:11px">'+upEsc(s.division)+'</div>':'')+'</td>'
+        +'<td style="font-size:12px">'+upEsc(s.poRef||'-')+(s.reqNo?'<div class="muted" style="font-size:11px">Req '+upEsc(s.reqNo)+'</div>':'')+'</td><td style="font-size:12px">'+upEsc(s.vehicle||'-')+'</td>'
+        +'<td style="font-size:11.5px">'+(s.items||[]).map(function(i){return upEsc(i.name)+' ×'+i.qty;}).join('<br>')+'</td><td class="price">'+fmt(s.total)+'</td><td>'+estStatus(s)+'</td>'
+        +'<td style="white-space:nowrap"><button class="btn bs bsm" data-estact="print" data-sid="'+upEsc(s.id)+'" title="Reprint with prices">&#128424;</button> <button class="btn bs bsm" data-estact="printnp" data-sid="'+upEsc(s.id)+'" title="Print delivery note without prices">&#128424; No price</button> <button class="btn bs bsm" data-estact="ledger" data-sid="'+upEsc(s.id)+'" title="Open estate ledger">Ledger</button></td></tr>';
+    }).join('')+'</tbody></table></div>';
+}
+function estMonthly(){
+  var list=estEstates();if(!list.length){toast('No estates yet — add one in Customers with Type: Estate','err');return;}
+  var names=list.map(function(c){return dbtName(c);}),cur=dbtCust(ge('est-cust').value)||dbtCust(ge('est-f-cust').value);
+  upForm('🗓 Monthly Bill for an Estate',[{id:'est',label:'Estate',options:names,value:cur?dbtName(cur):names[0],full:true},{id:'month',label:'Month',type:'month',value:crToday().slice(0,7)}],function(v){
+    var c=list[names.indexOf(v.est)];if(!c||!v.month){toast('Pick an estate and month','err');return false;}
+    estPrintMonthly(c.id,v.month);
+  });
+}
+function estPrintMonthly(cid,month){
+  var c=dbtCust(cid);if(!c)return;var sh=upShop();
+  var sales=(DB.sales||[]).filter(function(s){return String(s.custId)===String(cid)&&s.pay==='Credit (Account)'&&dbtDay(s.date).slice(0,7)===month;}).sort(function(a,b){return String(a.date).localeCompare(String(b.date));});
+  var pays=dbtSet().filter(function(x){return String(x.custId)===String(cid)&&x.type!=='charge'&&dbtDay(x.date).slice(0,7)===month;});
+  if(!sales.length){toast('No credit bills for '+dbtName(c)+' in '+month,'err');return;}
+  var tot=0,body=sales.map(function(s,n){tot+=Number(s.total)||0;
+    return '<tr><td>'+(n+1)+'</td><td>'+upEsc(dbtDay(s.date))+'</td><td>'+upEsc(s.issueNo||('Bill '+s.billNo))+'</td><td>'+upEsc(s.poRef||'')+'</td><td>'+upEsc(s.vehicle||'')+'</td>'
+      +'<td style="font-size:11px">'+(s.items||[]).map(function(i){return upEsc(i.name)+' ×'+i.qty+' @ '+fmt(i.price).replace('Rs. ','');}).join('<br>')+'</td><td class="r">'+fmt(s.total).replace('Rs. ','')+'</td></tr>';}).join('');
+  var paid=pays.reduce(function(a,x){return a+(Number(x.amount)||0);},0);
+  var d=new Date(month+'-01T00:00:00'),mname=d.toLocaleString('en-GB',{month:'long',year:'numeric'});
+  upPrint('Monthly Bill '+dbtName(c)+' '+month,'<div class="en"><div class="hd"><div><div class="shop">'+upEsc(sh.name)+'</div><div>'+upEsc(sh.addr)+'</div><div>'+(sh.phone?'Tel: '+upEsc(sh.phone):'')+'</div></div><div class="copy">'+upEsc(mname)+'</div></div>'
+    +'<h2>MONTHLY BILL — GOODS ISSUED ON CREDIT</h2>'
+    +'<div class="grid"><div class="box"><div style="font-weight:bold">BILL TO</div><div style="font-size:15px;font-weight:bold">'+upEsc(dbtName(c))+'</div>'+(c.contact?'<div>Attn: '+upEsc(c.contact)+'</div>':'')+(c.addr?'<div>'+upEsc(c.addr)+'</div>':'')+(c.phone?'<div>Tel: '+upEsc(c.phone)+'</div>':'')+'</div>'
+    +'<div class="box"><div><b>Period:</b> '+upEsc(mname)+'</div><div><b>Date printed:</b> '+upEsc(crToday())+'</div><div><b>Issue notes:</b> '+sales.length+'</div><div><b>Terms:</b> Credit — '+dbtTerms(c)+' days</div></div></div>'
+    +'<table><thead><tr><th>#</th><th>Date</th><th>Issue Note</th><th>PO No</th><th>Vehicle</th><th>Items</th><th class="r">Amount (Rs.)</th></tr></thead><tbody>'+body
+    +'<tr class="tot"><th colspan="6" class="r">TOTAL FOR '+upEsc(mname.toUpperCase())+'</th><th class="r">'+fmt(tot).replace('Rs. ','')+'</th></tr></tbody></table>'
+    +'<div class="words">'+upEsc(estWords(tot))+'</div>'
+    +'<table style="width:auto;margin-left:auto;margin-top:10px"><tr><td>Payments received in '+upEsc(mname)+'</td><td class="r">'+fmt(paid)+'</td></tr><tr><th>Total outstanding today</th><th class="r">'+fmt(c.balance)+'</th></tr></table>'
+    +'<div class="sig"><div>Prepared by<br>'+upEsc((window._currentUser||{}).displayName||'')+'</div><div>Checked by (Estate)</div><div>Estate Manager / Authorised</div></div>'
+    +'<div class="foot">Please settle within '+dbtTerms(c)+' days. Cheques payable to '+upEsc(sh.name)+'.</div></div>',EST_PRINT_CSS);
+}
+(function estInit(){
+  function on(id,ev,fn){var el=ge(id);if(el)el.addEventListener(ev,fn);}
+  document.querySelectorAll('.est-tab').forEach(function(b){b.addEventListener('click',function(){EST.tab=this.getAttribute('data-esttab');renderEstate();});});
+  on('est-cust','change',estCustChanged);
+  on('est-add','keydown',function(e){if(e.key==='Enter'){e.preventDefault();estAdd();}});
+  on('est-add','change',function(){if(estFindPart(this.value))estAdd();});
+  on('est-add-btn','click',function(){estAdd();});
+  on('est-disc','input',estCalc);
+  on('est-clear','click',function(){if(!EST.items.length){estReset();return;}showConfirm('Clear this issue note?','Remove all items from the form?',estReset);});
+  on('est-issue','click',function(){estIssue(true);});
+  on('est-issue-noprint','click',function(){estIssue(false);});
+  on('est-monthly','click',estMonthly);
+  on('est-newcust','click',function(){switchPanel('customers');try{openCustModal(-1);setTimeout(function(){if(ge('c-type'))ge('c-type').value='Estate';},60);}catch(e){}toast('Add the estate here (Type: Estate), then come back to Estate Issue','inf');});
+  on('est-f-cust','change',estRenderList);on('est-f-month','change',estRenderList);on('est-f-search','input',estRenderList);
+  var tb=ge('est-items');
+  if(tb){
+    tb.addEventListener('input',function(e){var t=e.target,n=parseInt(t.getAttribute('data-n'),10);if(isNaN(n)||!EST.items[n])return;
+      if(t.classList.contains('esti-qty'))EST.items[n].qty=Math.max(1,parseInt(t.value,10)||1);
+      else if(t.classList.contains('esti-price'))EST.items[n].price=Math.max(0,parseFloat(t.value)||0);
+      var tr=t.closest('tr');if(tr)tr.querySelector('.price').textContent=fmt(EST.items[n].qty*EST.items[n].price);
+      var p=estPart(EST.items[n].pid);if(tr&&p)tr.children[3].style.color=EST.items[n].qty>p.qty?'#ff5a5a':'var(--mut)';
+      estCalc();});
+    tb.addEventListener('click',function(e){var t=e.target.closest('.esti-del');if(!t)return;EST.items.splice(parseInt(t.getAttribute('data-n'),10),1);estRenderItems();});
+  }
+  document.addEventListener('click',function(e){
+    var t=e.target.closest&&e.target.closest('[data-estact]');if(!t)return;var a=t.getAttribute('data-estact'),id=t.getAttribute('data-sid'),s=dbtSaleOf(id);
+    if(a==='print')estPrint(id,true);else if(a==='printnp')estPrint(id,false);else if(a==='ledger'&&s)dbtShowLedger(s.custId);
+  });
+  if(typeof ACT_LABELS!=='undefined')ACT_LABELS.estate_issue=['🏭','Estate issue'];
 })();
 </script>
 </body>
