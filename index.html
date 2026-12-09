@@ -10316,9 +10316,9 @@ function estPrintMonthly(cid,month,billNo,billDate){
   var addr=String(c.addr||'').split(/\n|,(?=\s*\S)/).map(function(l){return l.trim();}).filter(Boolean);
   var to=[upEsc(c.contact||'The Manager')+',',upEsc(dbtName(c))+','].concat(addr.map(function(l,k){return upEsc(l)+(k===addr.length-1?'.':',');}));
   var css='@page{size:A4 portrait;margin:12mm}body{padding:0;font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:13px}'
-    +'.top{display:flex;justify-content:space-between;align-items:flex-start}.to{font-weight:bold;line-height:1.55;text-align:center}.to .m{font-size:19px;text-align:left}'
+    +'.top{display:flex;justify-content:space-between;align-items:flex-start}.to{font-weight:bold;line-height:1.6;text-align:left;font-size:14px}.to .m{font-size:19px;margin-bottom:2px}'
     +'.shop{font-weight:bold;font-size:12px;line-height:1.7}.shop span{display:inline-block;width:80px;color:#999;text-align:right;margin-right:12px;font-weight:normal}'
-    +'.bno{font-weight:bold;font-style:italic;font-size:17px;margin:14px 0 0 12px}.sn{text-align:center;font-size:27px;font-weight:bold;text-decoration:underline;margin:18px 0 14px}'
+    +'.bno{font-weight:bold;font-style:italic;font-size:17px;margin:14px 0 0 0}.sn{text-align:center;font-size:27px;font-weight:bold;text-decoration:underline;margin:18px 0 14px}'
     +'table.mb{border-collapse:collapse;width:100%}table.mb th,table.mb td{border:1px solid #000;padding:2px 5px;font-size:12px;height:17px}table.mb th{background:none;font-size:13px;text-align:center}'
     +'.c{text-align:center}.r{text-align:right;white-space:nowrap}';
   upPrint('Monthly Bill '+billNo+' — '+dbtName(c),
