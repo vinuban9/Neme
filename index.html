@@ -10278,34 +10278,57 @@ function estRenderList(){
         +'<td style="white-space:nowrap"><button class="btn bs bsm" data-estact="print" data-sid="'+upEsc(s.id)+'" title="Reprint with prices">&#128424;</button> <button class="btn bs bsm" data-estact="printnp" data-sid="'+upEsc(s.id)+'" title="Print delivery note without prices">&#128424; No price</button> <button class="btn bs bsm" data-estact="ledger" data-sid="'+upEsc(s.id)+'" title="Open estate ledger">Ledger</button></td></tr>';
     }).join('')+'</tbody></table></div>';
 }
+// Monthly bill numbers are kept in settings (synced) so reprinting a month reuses its number.
+function estMBills(){if(!DB.settings)DB.settings={};if(!DB.settings.estMonthlyBills)DB.settings.estMonthlyBills=[];return DB.settings.estMonthlyBills;}
+function estMBillNext(){var m=1025;estMBills().forEach(function(b){var n=parseInt(String(b.no).replace(/\D/g,''),10);if(n>m)m=n;});return String(m+1);}
+function estMonthEnd(month){var p=month.split('-'),d=new Date(+p[0],+p[1],0);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');}
+function estDMY(ds){var p=String(ds||'').slice(0,10).split('-');return p.length<3?'':(+p[2])+'/'+(+p[1])+'/'+p[0];}
+function estRs(n){return 'Rs. '+(Number(n)||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function estMonthly(){
   var list=estEstates();if(!list.length){toast('No estates yet — add one in Customers with Type: Estate','err');return;}
   var names=list.map(function(c){return dbtName(c);}),cur=dbtCust(ge('est-cust').value)||dbtCust(ge('est-f-cust').value);
-  upForm('🗓 Monthly Bill for an Estate',[{id:'est',label:'Estate',options:names,value:cur?dbtName(cur):names[0],full:true},{id:'month',label:'Month',type:'month',value:crToday().slice(0,7)}],function(v){
+  upForm('🗓 Monthly Bill for an Estate',[
+    {id:'est',label:'Estate',options:names,value:cur?dbtName(cur):names[0],full:true},
+    {id:'month',label:'Month',type:'month',value:crToday().slice(0,7)},
+    {id:'no',label:'Bill No (blank = automatic, next is '+estMBillNext()+')',value:''},
+    {id:'date',label:'Bill Date (blank = last day of month)',type:'date',value:''}],function(v){
     var c=list[names.indexOf(v.est)];if(!c||!v.month){toast('Pick an estate and month','err');return false;}
-    estPrintMonthly(c.id,v.month);
+    return estPrintMonthly(c.id,v.month,String(v.no||'').trim(),v.date);
   });
 }
-function estPrintMonthly(cid,month){
-  var c=dbtCust(cid);if(!c)return;var sh=upShop();
+function estPrintMonthly(cid,month,billNo,billDate){
+  var c=dbtCust(cid);if(!c)return false;
   var sales=(DB.sales||[]).filter(function(s){return String(s.custId)===String(cid)&&s.pay==='Credit (Account)'&&dbtDay(s.date).slice(0,7)===month;}).sort(function(a,b){return String(a.date).localeCompare(String(b.date));});
-  var pays=dbtSet().filter(function(x){return String(x.custId)===String(cid)&&x.type!=='charge'&&dbtDay(x.date).slice(0,7)===month;});
-  if(!sales.length){toast('No credit bills for '+dbtName(c)+' in '+month,'err');return;}
-  var tot=0,body=sales.map(function(s,n){tot+=Number(s.total)||0;
-    return '<tr><td>'+(n+1)+'</td><td>'+upEsc(dbtDay(s.date))+'</td><td>'+upEsc(s.issueNo||('Bill '+s.billNo))+'</td><td>'+upEsc(s.poRef||'')+'</td><td>'+upEsc(s.vehicle||'')+'</td>'
-      +'<td style="font-size:11px">'+(s.items||[]).map(function(i){return upEsc(i.name)+' ×'+i.qty+' @ '+fmt(i.price).replace('Rs. ','');}).join('<br>')+'</td><td class="r">'+fmt(s.total).replace('Rs. ','')+'</td></tr>';}).join('');
-  var paid=pays.reduce(function(a,x){return a+(Number(x.amount)||0);},0);
-  var d=new Date(month+'-01T00:00:00'),mname=d.toLocaleString('en-GB',{month:'long',year:'numeric'});
-  upPrint('Monthly Bill '+dbtName(c)+' '+month,'<div class="en"><div class="hd"><div><div class="shop">'+upEsc(sh.name)+'</div><div>'+upEsc(sh.addr)+'</div><div>'+(sh.phone?'Tel: '+upEsc(sh.phone):'')+'</div></div><div class="copy">'+upEsc(mname)+'</div></div>'
-    +'<h2>MONTHLY BILL — GOODS ISSUED ON CREDIT</h2>'
-    +'<div class="grid"><div class="box"><div style="font-weight:bold">BILL TO</div><div style="font-size:15px;font-weight:bold">'+upEsc(dbtName(c))+'</div>'+(c.contact?'<div>Attn: '+upEsc(c.contact)+'</div>':'')+(c.addr?'<div>'+upEsc(c.addr)+'</div>':'')+(c.phone?'<div>Tel: '+upEsc(c.phone)+'</div>':'')+'</div>'
-    +'<div class="box"><div><b>Period:</b> '+upEsc(mname)+'</div><div><b>Date printed:</b> '+upEsc(crToday())+'</div><div><b>Issue notes:</b> '+sales.length+'</div><div><b>Terms:</b> Credit — '+dbtTerms(c)+' days</div></div></div>'
-    +'<table><thead><tr><th>#</th><th>Date</th><th>Issue Note</th><th>PO No</th><th>Vehicle</th><th>Items</th><th class="r">Amount (Rs.)</th></tr></thead><tbody>'+body
-    +'<tr class="tot"><th colspan="6" class="r">TOTAL FOR '+upEsc(mname.toUpperCase())+'</th><th class="r">'+fmt(tot).replace('Rs. ','')+'</th></tr></tbody></table>'
-    +'<div class="words">'+upEsc(estWords(tot))+'</div>'
-    +'<table style="width:auto;margin-left:auto;margin-top:10px"><tr><td>Payments received in '+upEsc(mname)+'</td><td class="r">'+fmt(paid)+'</td></tr><tr><th>Total outstanding today</th><th class="r">'+fmt(c.balance)+'</th></tr></table>'
-    +'<div class="sig"><div>Prepared by<br>'+upEsc((window._currentUser||{}).displayName||'')+'</div><div>Checked by (Estate)</div><div>Estate Manager / Authorised</div></div>'
-    +'<div class="foot">Please settle within '+dbtTerms(c)+' days. Cheques payable to '+upEsc(sh.name)+'.</div></div>',EST_PRINT_CSS);
+  if(!sales.length){toast('No credit bills for '+dbtName(c)+' in '+month,'err');return false;}
+  var rec=estMBills().find(function(b){return String(b.custId)===String(cid)&&b.month===month;});
+  billNo=billNo||(rec&&rec.no)||estMBillNext();billDate=billDate||(rec&&rec.date)||estMonthEnd(month);
+  var tot=0,rows='',n=0,D='&quot;&quot;';
+  sales.forEach(function(s){
+    (s.items||[]).forEach(function(i,k){var q=Number(i.qty)||0,pr=Number(i.price)||0;tot+=q*pr;n++;
+      rows+='<tr><td class="c">'+(k?D:estDMY(dbtDay(s.date)))+'</td><td class="c">'+q+'</td><td>'+upEsc(i.name)+'</td><td class="c">'+(k?D:upEsc(s.poRef||''))+'</td><td class="c">'+(k?D:upEsc(s.issueNo||s.billNo||''))+'</td><td class="r">'+estRs(pr)+'</td><td class="r">'+estRs(q*pr)+'</td></tr>';});
+    if(Number(s.da)>0){tot-=Number(s.da);n++;rows+='<tr><td class="c"></td><td></td><td><em>Less discount</em></td><td></td><td></td><td></td><td class="r">-'+estRs(s.da)+'</td></tr>';}
+  });
+  for(;n<25;n++)rows+='<tr><td>&nbsp;</td><td></td><td></td><td></td><td></td><td></td><td></td></tr>';
+  tot=Math.round(tot*100)/100;
+  if(rec){rec.no=billNo;rec.date=billDate;rec.total=tot;}else estMBills().push({no:billNo,custId:c.id,estate:dbtName(c),month:month,date:billDate,total:tot,at:new Date().toISOString()});
+  try{logAudit('estate_monthly_bill',{bill:billNo,estate:dbtName(c),month:month,total:tot});}catch(e){}
+  saveDB();
+  var addr=String(c.addr||'').split(/\n|,(?=\s*\S)/).map(function(l){return l.trim();}).filter(Boolean);
+  var to=[upEsc(c.contact||'The Manager')+',',upEsc(dbtName(c))+','].concat(addr.map(function(l,k){return upEsc(l)+(k===addr.length-1?'.':',');}));
+  var css='@page{size:A4 portrait;margin:12mm}body{padding:0;font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:13px}'
+    +'.top{display:flex;justify-content:space-between;align-items:flex-start}.to{font-weight:bold;line-height:1.55;text-align:center}.to .m{font-size:19px;text-align:left}'
+    +'.shop{font-weight:bold;font-size:12px;line-height:1.7}.shop span{display:inline-block;width:80px;color:#999;text-align:right;margin-right:12px;font-weight:normal}'
+    +'.bno{font-weight:bold;font-style:italic;font-size:17px;margin:14px 0 0 12px}.sn{text-align:center;font-size:27px;font-weight:bold;text-decoration:underline;margin:18px 0 14px}'
+    +'table.mb{border-collapse:collapse;width:100%}table.mb th,table.mb td{border:1px solid #000;padding:2px 5px;font-size:12px;height:17px}table.mb th{background:none;font-size:13px;text-align:center}'
+    +'.c{text-align:center}.r{text-align:right;white-space:nowrap}';
+  upPrint('Monthly Bill '+billNo+' — '+dbtName(c),
+    '<div class="top"><div class="to"><div class="m">'+to[0]+'</div>'+to.slice(1).map(function(l){return '<div>'+l+'</div>';}).join('')+'<div>'+estDMY(billDate)+'</div></div>'
+    +'<div class="shop" style="margin-right:60px"><div><span>Phone/Fax:</span>052-2223099</div><div><span>Address:</span>C 30,KANDY ROAD,</div><div><span></span>NUWARA ELIYA</div></div></div>'
+    +'<div class="bno">Bill No:-'+upEsc(billNo)+'</div>'
+    +'<div class="sn">NUWARA ELIYA MOTOR ENTERPRISE</div>'
+    +'<table class="mb"><thead><tr><th style="width:15%">Date</th><th style="width:5%">Qty</th><th style="text-align:left">DESCRIPTION</th><th style="width:10%">Your Order No.</th><th style="width:11%">Our Advice No.</th><th style="width:13%">Rate Per Unit</th><th style="width:13%">Total</th></tr></thead><tbody>'
+    +rows+'<tr><td colspan="6" class="c">TOTAL</td><td class="r">'+estRs(tot)+'</td></tr></tbody></table>',css);
+  toast('🗓 Monthly Bill '+billNo+' for '+dbtName(c)+' — '+estRs(tot),'ok');
 }
 (function estInit(){
   function on(id,ev,fn){var el=ge(id);if(el)el.addEventListener(ev,fn);}
@@ -10335,7 +10358,7 @@ function estPrintMonthly(cid,month){
     var t=e.target.closest&&e.target.closest('[data-estact]');if(!t)return;var a=t.getAttribute('data-estact'),id=t.getAttribute('data-sid'),s=dbtSaleOf(id);
     if(a==='print')estPrint(id,true);else if(a==='printnp')estPrint(id,false);else if(a==='ledger'&&s)dbtShowLedger(s.custId);
   });
-  if(typeof ACT_LABELS!=='undefined')ACT_LABELS.estate_issue=['🏭','Estate issue'];
+  if(typeof ACT_LABELS!=='undefined')ACT_LABELS.estate_issue=['🏭','Estate issue'];ACT_LABELS.estate_monthly_bill=['🗓','Estate monthly bill'];
 })();
 </script>
 </body>
