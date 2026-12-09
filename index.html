@@ -674,7 +674,7 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
     <div class="fg"><label>Last Name *</label><input id="c-ln"></div>
     <div class="fg"><label>Phone</label><input id="c-ph"></div>
     <div class="fg"><label>Email</label><input id="c-em"></div>
-    <div class="fg full"><label>Address</label><input id="c-addr"></div>
+    <div class="fg full"><label>Address &mdash; press Enter for a new line</label><textarea id="c-addr" rows="3" style="resize:vertical" placeholder="Kirkless Estate,&#10;Uda Pussellawa."></textarea></div>
     <div class="fg"><label>Type</label><select id="c-type"><option>Walk-in</option><option>Account</option><option>Workshop</option><option>Dealer</option><option>Estate</option></select></div>
     <div class="fg"><label>Contact Person (estates)</label><input id="c-contact" placeholder="e.g. Estate manager / storekeeper"></div>
     <div class="fg"><label>Credit Terms</label><select id="c-terms"><option value="0">Due immediately</option><option value="7">7 days</option><option value="15">15 days</option><option value="30" selected>30 days</option><option value="45">45 days</option><option value="60">60 days</option><option value="90">90 days</option></select></div>
@@ -3134,7 +3134,7 @@ function selCustomer(id){
     +'<div class="fgrid" style="margin-bottom:16px">'
     +'<div><div class="muted" style="margin-bottom:2px">Phone</div>'+(c.phone||'-')+'</div>'
     +'<div><div class="muted" style="margin-bottom:2px">Email</div>'+(c.email||'-')+'</div>'
-    +'<div><div class="muted" style="margin-bottom:2px">Address</div>'+(c.addr||'-')+'</div>'
+    +'<div><div class="muted" style="margin-bottom:2px">Address</div>'+(c.addr?upEsc(c.addr).replace(/\n/g,'<br>'):'-')+'</div>'
     +'<div><div class="muted" style="margin-bottom:2px">Credit Limit</div>'+fmt(c.credit||0)+'</div></div>'
     +'<div style="display:flex;gap:13px;margin-bottom:16px">'
     +'<div style="background:var(--sur);border:1px solid var(--brd);border-radius:4px;padding:12px;flex:1"><div style="font-size:20px;font-weight:700;font-family:Rajdhani,sans-serif">'+fmt(spent)+'</div><div class="muted">Total Spent</div></div>'
@@ -9721,7 +9721,7 @@ function dbtPrintStatementRange(cid,from,to){
     body+='<tr><td>'+upEsc(r.date)+'</td><td>'+det+'</td><td class="r">'+(r.debit?fmt(r.debit):'')+'</td><td class="r">'+(r.credit?fmt(r.credit):'')+'</td><td class="r">'+fmt(Math.max(0,run))+'</td></tr>';});
   var closing=Math.max(0,run);
   upPrint('Statement — '+dbtName(c),'<div style="text-align:center"><div style="font-size:20px;font-weight:bold">'+upEsc(sh.name)+'</div><div>'+upEsc(sh.addr)+'</div><div>'+upEsc(sh.phone)+'</div></div><h2 style="text-align:center;margin:12px 0 2px">STATEMENT OF ACCOUNT</h2>'
-    +'<div><strong>'+upEsc(dbtName(c))+'</strong>'+(c.contact?' — Attn: '+upEsc(c.contact):'')+(c.addr?'<br>'+upEsc(c.addr):'')+(c.phone?'<br>Tel: '+upEsc(c.phone):'')+'<br>Period: '+upEsc(from.replace('0000-00-00','start'))+' to '+upEsc(to.replace('9999-99-99','today'))+' · Credit terms: '+dbtTerms(c)+' days</div>'
+    +'<div><strong>'+upEsc(dbtName(c))+'</strong>'+(c.contact?' — Attn: '+upEsc(c.contact):'')+(c.addr?'<br>'+upEsc(c.addr).replace(/\n/g,'<br>'):'')+(c.phone?'<br>Tel: '+upEsc(c.phone):'')+'<br>Period: '+upEsc(from.replace('0000-00-00','start'))+' to '+upEsc(to.replace('9999-99-99','today'))+' · Credit terms: '+dbtTerms(c)+' days</div>'
     +'<table><thead><tr><th>Date</th><th>Details</th><th class="r">Charged</th><th class="r">Paid</th><th class="r">Balance</th></tr></thead><tbody><tr><td colspan="4"><em>Opening balance</em></td><td class="r">'+fmt(open)+'</td></tr>'+body
     +'<tr><th colspan="2" class="r">Totals</th><th class="r">'+fmt(ch)+'</th><th class="r">'+fmt(pd)+'</th><th class="r">'+fmt(closing)+'</th></tr></tbody></table>'
     +'<p><strong>Total outstanding now: '+fmt(c.balance)+'</strong>'+(Math.abs(closing-(Number(c.balance)||0))>0.5?' <span style="font-size:11px">(includes balances recorded before the period or outside this POS)</span>':'')+'</p><p style="font-size:12px">Please settle within the agreed credit terms. Cheques payable to '+upEsc(sh.name)+'.</p>');
@@ -9732,7 +9732,7 @@ function dbtPrintInvoice(entryId){
   var rows=s.items.map(function(i,n){return '<tr><td>'+(n+1)+'</td><td>'+upEsc(i.name)+'</td><td class="r">'+i.qty+'</td><td class="r">'+fmt(i.price)+'</td><td class="r">'+fmt(i.qty*i.price)+'</td></tr>';}).join('');
   upPrint('Invoice '+(s.billNo||s.id),'<div style="text-align:center"><div style="font-size:20px;font-weight:bold">'+upEsc(sh.name)+'</div><div>'+upEsc(sh.addr)+'</div><div>'+upEsc(sh.phone)+'</div></div><h2 style="text-align:center;margin:12px 0 2px">INVOICE (CREDIT)</h2>'
     +'<table style="border:none"><tr><td style="border:none"><strong>Invoice No:</strong> '+upEsc(s.billNo||s.id)+'<br><strong>Date:</strong> '+upEsc(String(s.date).slice(0,10))+'<br><strong>Due date:</strong> '+upEsc(dbtDue(e,c))+(s.poRef?'<br><strong>PO / Order Ref:</strong> '+upEsc(s.poRef):'')+'</td>'
-    +'<td style="border:none"><strong>Bill to:</strong> '+upEsc(dbtName(c))+(c.contact?'<br>Attn: '+upEsc(c.contact):'')+(c.addr?'<br>'+upEsc(c.addr):'')+(c.phone?'<br>Tel: '+upEsc(c.phone):'')+(s.vehicle?'<br><strong>Vehicle:</strong> '+upEsc(s.vehicle):'')+'</td></tr></table>'
+    +'<td style="border:none"><strong>Bill to:</strong> '+upEsc(dbtName(c))+(c.contact?'<br>Attn: '+upEsc(c.contact):'')+(c.addr?'<br>'+upEsc(c.addr).replace(/\n/g,'<br>'):'')+(c.phone?'<br>Tel: '+upEsc(c.phone):'')+(s.vehicle?'<br><strong>Vehicle:</strong> '+upEsc(s.vehicle):'')+'</td></tr></table>'
     +'<table><thead><tr><th>#</th><th>Description</th><th class="r">Qty</th><th class="r">Unit Price</th><th class="r">Amount</th></tr></thead><tbody>'+rows
     +(s.da>0?'<tr><td colspan="4" class="r">Subtotal</td><td class="r">'+fmt(s.sub)+'</td></tr><tr><td colspan="4" class="r">Discount</td><td class="r">-'+fmt(s.da)+'</td></tr>':'')+'<tr><th colspan="4" class="r">TOTAL DUE</th><th class="r">'+fmt(s.total)+'</th></tr></tbody></table>'
     +'<p style="font-size:12px">Payment terms: '+dbtTerms(c)+' days. Goods received in good condition.</p><br><br><div style="display:flex;justify-content:space-between"><div>______________________<br>Received by (name / signature / date)</div><div>______________________<br>For '+upEsc(sh.name)+'</div></div>');
@@ -10234,7 +10234,7 @@ function estNoteHtml(s,c,copyLabel,showPrice){
   return '<div class="en"><div class="hd"><div><div class="shop">'+upEsc(sh.name)+'</div><div>'+upEsc(sh.addr)+'</div><div>'+(sh.phone?'Tel: '+upEsc(sh.phone):'')+'</div></div><div class="copy">'+upEsc(copyLabel)+'</div></div>'
     +'<h2>'+(showPrice?'GOODS ISSUE NOTE &amp; CREDIT INVOICE':'GOODS ISSUE / DELIVERY NOTE')+'</h2>'
     +'<div class="grid"><div class="box"><div style="font-weight:bold;margin-bottom:2px">ISSUED TO</div><div style="font-size:15px;font-weight:bold">'+upEsc(s.customer)+'</div>'
-      +(cc.contact?'<div>Attn: '+upEsc(cc.contact)+'</div>':'')+(cc.addr?'<div>'+upEsc(cc.addr)+'</div>':'')+(cc.phone?'<div>Tel: '+upEsc(cc.phone)+'</div>':'')
+      +(cc.contact?'<div>Attn: '+upEsc(cc.contact)+'</div>':'')+(cc.addr?'<div>'+upEsc(cc.addr).replace(/\n/g,'<br>')+'</div>':'')+(cc.phone?'<div>Tel: '+upEsc(cc.phone)+'</div>':'')
       +(s.division?'<div><b>Division / Dept:</b> '+upEsc(s.division)+'</div>':'')+(s.vehicle?'<div><b>Vehicle / Machine:</b> '+upEsc(s.vehicle)+'</div>':'')+(s.collectedBy?'<div><b>Collected by:</b> '+upEsc(s.collectedBy)+'</div>':'')+'</div>'
     +'<div class="box"><div><b>Issue Note No:</b> <strong style="font-size:15px">'+upEsc(s.issueNo||'')+'</strong></div><div><b>Invoice / Bill No:</b> '+upEsc(s.billNo||'')+'</div><div><b>Date:</b> '+upEsc(dbtDay(s.date))+'</div>'
       +(s.poRef?'<div><b>PO / Order No:</b> '+upEsc(s.poRef)+'</div>':'')+(s.reqNo?'<div><b>Requisition No:</b> '+upEsc(s.reqNo)+'</div>':'')
@@ -10313,7 +10313,7 @@ function estPrintMonthly(cid,month,billNo,billDate){
   if(rec){rec.no=billNo;rec.date=billDate;rec.total=tot;}else estMBills().push({no:billNo,custId:c.id,estate:dbtName(c),month:month,date:billDate,total:tot,at:new Date().toISOString()});
   try{logAudit('estate_monthly_bill',{bill:billNo,estate:dbtName(c),month:month,total:tot});}catch(e){}
   saveDB();
-  var addr=String(c.addr||'').split(/\n|,(?=\s*\S)/).map(function(l){return l.trim();}).filter(Boolean);
+  var addr=String(c.addr||'').split(/\n|,(?=\s*\S)/).map(function(l){return l.trim().replace(/[,.]+$/,'');}).filter(Boolean);
   var to=[upEsc(c.contact||'The Manager')+',',upEsc(dbtName(c))+','].concat(addr.map(function(l,k){return upEsc(l)+(k===addr.length-1?'.':',');}));
   var css='@page{size:A4 portrait;margin:12mm}body{padding:0;font-family:Calibri,Carlito,"Segoe UI",Arial,sans-serif;font-size:13px}'
     +'.top{display:flex;justify-content:space-between;align-items:flex-start}.to{font-weight:bold;line-height:1.6;text-align:left;font-size:14px}.to .m{font-size:19px;margin-bottom:2px}'
