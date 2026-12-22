@@ -3001,11 +3001,7 @@ function printReceipt(s){
           return row('Value of supply:',fmt(s.net).replace('Rs. ',''))
             +row('VAT '+s.vatRate+'%:',fmt(s.vatAmt).replace('Rs. ',''));
         }
-        var afterDisc=s.sub-(typeof s.da==='number'?s.da:(s.sub*s.disc/100));
-        var roundOff=s.total-afterDisc;
-        if(Math.abs(roundOff)>=0.01){
-          return row('Round off:',(roundOff>0?'+':'')+fmt(roundOff).replace('Rs. ',''));
-        }
+        // Round-off is applied to the total but not printed as its own line
         return '';
       })()
     +'<div style="border-top:1px solid #000;margin:4px 0"></div>'
@@ -10133,7 +10129,7 @@ function pdfReceipt(s){
   var J=window.jspdf.jsPDF,W=80,M=4,lh=4.2,sh=pdfShopLines();
   var measure=new J({unit:'mm',format:[W,200]});measure.setFontSize(9);
   var itemLines=0;(s.items||[]).forEach(function(i){itemLines+=measure.splitTextToSize(pdfAscii(i.name),W-2*M).length+1;});
-  var H=Math.max(110,70+itemLines*lh+(s.vehicle?lh:0)+(s.poRef?lh:0)+(s.due?lh:0)+(s.da>0?lh:0)+20);
+  var H=Math.max(110,70+itemLines*lh+(s.vehicle?lh:0)+(s.poRef?lh:0)+(s.due?lh:0)+(s.da>0?lh:0)+(s.vat?2*lh:0)+20);
   var d=new J({unit:'mm',format:[W,H]}),y=7,R=W-M;
   d.setFont('helvetica','bold');d.setFontSize(12);
   d.splitTextToSize(sh.name,W-2*M).forEach(function(l){d.text(l,W/2,y,{align:'center'});y+=5;});
@@ -10155,9 +10151,10 @@ function pdfReceipt(s){
   row('Subtotal:',pdfNum(s.sub));
   var da=typeof s.da==='number'?s.da:(s.sub*(s.disc||0)/100);
   if(s.disc>0||da>0)row('Discount'+(s.disc>0?' ('+Number(s.disc).toFixed(2).replace(/\.00$/,'')+'%)':'')+':','-'+pdfNum(da));
-  var ro=Math.round((s.total-(s.sub-da))*100)/100;if(Math.abs(ro)>=0.01)row('Round off:',(ro>0?'+':'')+pdfNum(ro));
+  // Round-off is applied to the total but not printed as its own line; VAT bills show their VAT rows
+  if(s.vat){row('Value of supply:',pdfNum(s.net));row('VAT '+s.vatRate+'%:',pdfNum(s.vatAmt));}
   d.line(M,y-2.5,R,y-2.5);y+=1;
-  row('TOTAL (Rs.):',pdfNum(s.total),true);
+  row(s.vat?'TOTAL incl. VAT:':'TOTAL (Rs.):',pdfNum(s.total),true);
   dash();d.setFontSize(9);
   d.text('Thank you for your business!',W/2,y,{align:'center'});y+=lh;
   d.setFontSize(8);d.text('Please keep this bill for returns',W/2,y,{align:'center'});
