@@ -305,9 +305,11 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
       <select id="cart-cust" style="width:100%;margin-bottom:8px"></select>
       <select id="cart-veh" style="width:100%;margin-bottom:8px"><option value="">&#128663; No vehicle</option></select>
       <div class="ctots">
+        <div class="crow"><span>Bill type</span><select id="ct-billtype" title="Choose VAT bill or normal (non-VAT) bill" style="width:auto;padding:3px 6px"><option value="">Non-VAT bill</option><option value="vat">VAT bill</option></select></div>
         <div class="crow"><span>Subtotal</span><span class="mono" id="ct-sub">Rs. 0.00</span></div>
         <div class="crow"><span>Discount</span><span style="display:flex;align-items:center;gap:4px"><input id="ct-disc" type="number" min="0" max="100" value="0" style="width:48px;padding:3px 5px;text-align:center">%<span class="mono" id="ct-da" style="margin-left:6px;color:var(--grn)"></span></span></div>
         <div class="crow" id="ct-ro-row" style="display:none"><span>Round off</span><span class="mono" id="ct-ro"></span></div>
+        <div class="crow" id="ct-vat-row" style="display:none"><span id="ct-vat-lbl">VAT 18%</span><span class="mono" id="ct-vat"></span></div>
         <div class="crow tot"><span>TOTAL</span><span class="mono" id="ct-total" style="font-size:16px;color:var(--acc)">Rs. 0.00</span></div>
       </div>
       <div class="pacts">
@@ -591,6 +593,17 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
       <div class="rcard yellow"><div class="rv" id="r-top">-</div><div class="rl">Top Selling Part</div></div>
       <div class="rcard"><div class="rv" id="r-low">0</div><div class="rl">Low Stock Items</div></div>
       <div class="rcard blue"><div class="rv" id="r-ival">$0</div><div class="rl">Inventory Value</div></div>
+      <div class="rcard yellow"><div class="rv" id="r-vat">Rs. 0.00</div><div class="rl">VAT on VAT bills</div><div class="rl2" id="r-vat2"></div></div>
+    </div>
+    <div class="tw" style="margin-bottom:16px;padding:12px 14px">
+      <div style="font-weight:700;font-family:'Rajdhani',sans-serif;font-size:14px;margin-bottom:8px">&#129534; VAT bill settings</div>
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:10px;align-items:end">
+        <div class="fg"><label>Shop VAT TIN (printed when set)</label><input id="vat-set-tin" maxlength="20" placeholder="Leave blank until registered"></div>
+        <div class="fg"><label>Branch code in VAT number</label><input id="vat-set-branch" maxlength="15" placeholder="NE01"></div>
+        <div class="fg"><label>VAT rate %</label><input id="vat-set-rate" type="number" step="0.01" min="1" max="99" value="18"></div>
+        <button class="btn bp" onclick="saveVatSettings()">Save VAT settings</button>
+      </div>
+      <div class="muted" style="font-size:12px;margin-top:6px">Next VAT invoice no: <b id="vat-set-next">-</b>. Normal bills keep their own numbers.</div>
     </div>
     <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
       <div class="tw"><div style="padding:11px 14px;border-bottom:1px solid var(--brd);font-weight:700;font-family:'Rajdhani',sans-serif;font-size:14px">Recent Sales</div><table><thead><tr><th>Date</th><th>Customer</th><th>Items</th><th>Total</th></tr></thead><tbody id="r-sales-body"></tbody></table></div>
@@ -652,10 +665,11 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
 </div></div>
 
 <div class="overlay" id="co-ov"><div class="modal">
-  <div class="mt">&#128179; Checkout</div>
+  <div class="mt">&#128179; Checkout<span id="co-type"></span></div>
   <div style="background:var(--sur2);border-radius:4px;padding:12px;margin-bottom:12px">
     <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><span>Subtotal</span><span class="mono" id="co-sub"></span></div>
     <div style="display:flex;justify-content:space-between;font-size:13px;margin-bottom:4px"><span>Discount</span><span class="mono" id="co-disc"></span></div>
+    <div id="co-vat-row" style="display:none;justify-content:space-between;font-size:13px;margin-bottom:4px"><span id="co-vat-lbl">VAT</span><span class="mono" id="co-vat"></span></div>
     <div style="display:flex;justify-content:space-between;font-size:16px;font-weight:700;border-top:1px solid var(--brd);padding-top:7px;margin-top:4px"><span>TOTAL</span><span class="mono" id="co-total" style="color:var(--acc);font-size:18px"></span></div>
   </div>
   <div style="display:flex;flex-direction:column;gap:11px">
@@ -664,6 +678,7 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
     <div id="co-chg-row" style="display:none;background:#eafaf2;border-radius:4px;padding:10px;justify-content:space-between;align-items:center"><span style="font-weight:600">Change</span><span class="mono" id="co-chg" style="font-size:16px;color:var(--grn);font-weight:700">$0.00</span></div>
     <div class="fg"><label>Note</label><input id="co-note" placeholder="Optional..."></div>
     <div class="fg"><label>PO / Order Ref (estates, credit bills)</label><input id="co-poref" placeholder="e.g. PO-2291"></div>
+    <div class="fg" id="co-tin-grp" style="display:none"><label>Buyer VAT TIN (optional)</label><input id="co-tin" inputmode="numeric" maxlength="20" placeholder="Leave blank for walk-in customers"></div>
   </div>
   <div class="ma"><button class="btn bs" data-close="co-ov">Cancel</button><button class="btn bs" id="btn-complete-noprint">&#10003; Save (No Print)</button><button class="btn bg" id="btn-complete-sale">&#128424; Save &amp; Print</button></div>
 </div></div>
@@ -1082,7 +1097,7 @@ function viewBillDetail(saleId){
   modal.className='overlay open';
   modal.id='bill-detail-modal';
   modal.innerHTML='<div class="modal" style="max-width:560px;max-height:85vh;overflow-y:auto">'
-    +'<div class="mt">&#129534; Bill No: '+(s.billNo||'-')+'</div>'
+    +'<div class="mt">&#129534; '+(s.vat?'VAT Invoice':'Bill No')+': '+(s.billNo||'-')+'</div>'
     +(billReturns.length?'<div style="background:#3a2a12;border-left:3px solid var(--yel);padding:8px 12px;border-radius:4px;font-size:12px;margin-bottom:12px">&#8617; '+billReturns.length+' return(s) recorded - total refunded '+fmt(totalRefunded)+'</div>':'')
     +'<div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0;font-size:13px">'
     +'<div style="background:var(--sur2);padding:10px;border-radius:6px"><div style="font-size:10px;color:var(--mut);text-transform:uppercase">Date</div>'+d.toLocaleString()+'</div>'
@@ -1099,10 +1114,12 @@ function viewBillDetail(saleId){
     +'<div style="text-align:right;margin-top:12px;font-size:13px;line-height:1.8">'
     +'Subtotal: '+fmt(s.sub||0)+'<br>'
     +'Discount: '+(s.disc||0)+'%<br>'
+    +(s.vat?'Value of supply: '+fmt(s.net||0)+'<br>VAT '+s.vatRate+'%: '+fmt(s.vatAmt||0)+'<br>'+(s.buyerTin?'Buyer TIN: '+upEsc(s.buyerTin)+'<br>':''):'')
     +'<span style="font-size:17px;font-weight:700">TOTAL: '+fmt(s.total||0)+'</span></div>'
     +'<div class="ma">'
     +'<button class="btn bs" onclick="document.getElementById(\'bill-detail-modal\').remove()">Close</button>'
     +'<button class="btn bp" onclick="document.getElementById(\'bill-detail-modal\').remove();reprintBill(\''+s.id+'\')">&#128424; Print Receipt</button>'
+    +(s.vat?'<button class="btn bs" onclick="printVatA4(\''+s.id+'\')">&#128196; A4 Tax Invoice</button>':'')
     +'</div></div>';
   document.body.appendChild(modal);
 }
@@ -1172,6 +1189,8 @@ function openReturnModal(saleId){
     });
     var discPct=Number(s.disc)||0;
     var refund=itemsSub*(1-discPct/100);
+    // VAT bill: refund includes the VAT that was charged
+    if(s.vat) refund=Math.round(refund*(1+(Number(s.vatRate)||0)/100)*100)/100;
     ge('ret-total').textContent=fmt(refund);
     return refund;
   }
@@ -1241,6 +1260,14 @@ function processReturn(sale, modal, refundAmount){
         reason:reason,
         processedBy:window._currentUser?window._currentUser.displayName:'Unknown'
       };
+      if(sale.vat){
+        // Return on a VAT bill = credit note with its own number, reversing the VAT
+        var rr=Number(sale.vatRate)||0;
+        ret.vat=true;ret.vatRate=rr;
+        ret.net=Math.round(refundAmount/(1+rr/100)*100)/100;
+        ret.vatAmt=Math.round((refundAmount-ret.net)*100)/100;
+        ret.cnNo=getNextCreditNoteNo();
+      }
       if(!DB.returns) DB.returns=[];
       DB.returns.push(ret);
 
@@ -1959,11 +1986,84 @@ function showPriceCheckModal(invoiceData,placeholder){
 }
 
 // ===== SEQUENTIAL BILL NUMBERS (01, 02, 03...) =====
+// ===== VAT BILLS =====
+// Each bill can be a normal (non-VAT) bill or a VAT bill. VAT bills add VAT
+// (default 18%) on top of the selling price, skip the Rs.10 rounding, and get
+// their own number series in the IRD format YYMMM-BRANCH-serial (e.g. 27APR-NE01-1).
+// Non-VAT bills keep the normal 01, 02 ... numbering untouched.
+var VAT_MONTHS=['JAN','FEB','MAR','APR','MAY','JUN','JUL','AUG','SEP','OCT','NOV','DEC'];
+function vatRate(){var r=Number(DB.settings&&DB.settings.vatRate);return (r>0&&r<100)?r:18;}
+function vatBranch(){var b=String((DB.settings&&DB.settings.vatBranch)||'').replace(/[^A-Za-z0-9]/g,'').toUpperCase().slice(0,15);return b||'NE01';}
+function isVatCart(){var el=ge('ct-billtype');return !!(el&&el.value==='vat');}
+function vatSerialOf(no){var m=String(no||'').match(/-(\d+)$/);return m?parseInt(m[1],10):0;}
+function vatMaxSeq(){
+  var mx=Number(DB.settings&&DB.settings.vatSeq)||0;
+  (DB.sales||[]).forEach(function(s){if(s&&s.vat){var n=vatSerialOf(s.billNo);if(n>mx)mx=n;}});
+  return mx;
+}
+function vatNoFor(prefix,seq){var d=new Date();return String(d.getFullYear()).slice(-2)+VAT_MONTHS[d.getMonth()]+'-'+prefix+'-'+seq;}
+function peekNextVatNo(){return vatNoFor(vatBranch(),vatMaxSeq()+1);}
+function getNextVatNo(){
+  if(!DB.settings)DB.settings={};
+  var n=vatMaxSeq()+1;DB.settings.vatSeq=n;
+  return vatNoFor(vatBranch(),n);
+}
+function getNextCreditNoteNo(){
+  if(!DB.settings)DB.settings={};
+  var mx=Number(DB.settings.cnSeq)||0;
+  (DB.returns||[]).forEach(function(r){if(r&&r.cnNo){var n=vatSerialOf(r.cnNo);if(n>mx)mx=n;}});
+  DB.settings.cnSeq=mx+1;
+  return vatNoFor('CN'+vatBranch(),mx+1);
+}
+function saleCust(id){return (DB.customers||[]).find(function(c){return String(c.id)===String(id);});}
+function saveVatSettings(){
+  if(!DB.settings)DB.settings={};
+  var tin=(ge('vat-set-tin')?ge('vat-set-tin').value:'').trim();
+  var br=(ge('vat-set-branch')?ge('vat-set-branch').value:'').trim();
+  var rt=parseFloat(ge('vat-set-rate')?ge('vat-set-rate').value:'');
+  if(!(rt>0&&rt<100)){toast('Enter a VAT rate between 1 and 99','err');return;}
+  if(br&&!/^[A-Za-z0-9]{1,15}$/.test(br)){toast('Branch code: letters and numbers only, up to 15','err');return;}
+  DB.settings.vatTin=tin;DB.settings.vatBranch=br.toUpperCase();DB.settings.vatRate=rt;
+  saveDB();try{logAudit('settings',{vatTin:tin?'set':'blank',vatBranch:vatBranch(),vatRate:rt});}catch(e){}
+  toast('VAT settings saved','ok');renderReports();recalcCart();
+}
+function printVatA4(saleId){
+  var s=(DB.sales||[]).find(function(x){return x.id===saleId;});
+  if(!s||!s.vat){toast('Not a VAT bill','err');return;}
+  var c=saleCust(s.custId)||{};
+  var st=DB.settings||{};
+  var d=new Date(s.date),sd=new Date(s.supplyDate||s.date);
+  var f2=function(n){return Number(n||0).toLocaleString('en-LK',{minimumFractionDigits:2,maximumFractionDigits:2});};
+  var rows=(s.items||[]).map(function(i,ix){return '<tr><td>'+(ix+1)+'</td><td>'+upEsc(i.name)+'</td><td class="r">'+i.qty+'</td><td class="r">'+f2(i.price)+'</td><td class="r">'+f2(i.price*i.qty)+'</td></tr>';}).join('');
+  var da=typeof s.da==='number'?s.da:(s.sub*(s.disc||0)/100);
+  var tin=s.sellerTin||st.vatTin||'';
+  var html='<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:20px">'
+    +'<div><div style="font-size:18px;font-weight:bold">'+upEsc(st.shopName||'NUWARA ELIYA MOTOR ENTERPRISE')+'</div>'
+    +'<div>'+upEsc(st.shopAddress||'No. 30, Kandy Road, Nuwara Eliya')+'</div>'
+    +'<div>Tel: '+upEsc(st.shopPhone||'077 601 5097 / 075 511 0912')+'</div>'
+    +(tin?'<div><b>Supplier TIN:</b> '+upEsc(tin)+'</div>':'')+'</div>'
+    +'<div style="text-align:right"><div style="font-size:22px;font-weight:bold;letter-spacing:2px">TAX INVOICE</div>'
+    +'<div><b>Tax Invoice No:</b> '+upEsc(s.billNo)+'</div>'
+    +'<div><b>Date of Invoice:</b> '+d.toLocaleDateString('en-GB')+'</div>'
+    +'<div><b>Date of Supply:</b> '+sd.toLocaleDateString('en-GB')+'</div></div></div>'
+    +'<div style="border:1px solid #999;padding:8px 10px;margin-top:14px"><b>Purchaser</b><br>'
+    +upEsc(s.customer||'-')+(c.addr?'<br>'+upEsc(c.addr).replace(/\n/g,'<br>'):'')
+    +'<br><b>Purchaser TIN:</b> '+(s.buyerTin?upEsc(s.buyerTin):'-')+'</div>'
+    +'<table><thead><tr><th>#</th><th>Description</th><th class="r">Qty</th><th class="r">Unit Price (Rs.)</th><th class="r">Amount excl. VAT (Rs.)</th></tr></thead><tbody>'+rows+'</tbody></table>'
+    +'<table style="width:55%;margin-left:auto"><tbody>'
+    +(da>0?'<tr><td>Discount ('+Number(s.disc).toFixed(2)+'%)</td><td class="r">-'+f2(da)+'</td></tr>':'')
+    +'<tr><td>Total Value of Supply</td><td class="r">'+f2(s.net)+'</td></tr>'
+    +'<tr><td>VAT @ '+s.vatRate+'%</td><td class="r">'+f2(s.vatAmt)+'</td></tr>'
+    +'<tr><th>Total Amount incl. VAT (Rs.)</th><th class="r">'+f2(s.total)+'</th></tr></tbody></table>'
+    +'<div style="margin-top:10px"><b>Mode of payment:</b> '+upEsc(s.pay||'-')+(s.poRef?' &nbsp; <b>PO Ref:</b> '+upEsc(s.poRef):'')+'</div>'
+    +'<div style="display:flex;justify-content:space-between;margin-top:50px"><div>..............................<br>Authorised signature</div><div>..............................<br>Customer signature</div></div>';
+  upPrint('Tax Invoice '+s.billNo,html,'');
+}
 function getNextBillNo(){
   if(!DB.billSeq){
     // Initialize from existing sales (so numbering continues, never repeats)
     var maxNo=0;
-    (DB.sales||[]).forEach(function(s){var n=parseInt(s.billNo);if(!isNaN(n)&&n>maxNo)maxNo=n;});
+    (DB.sales||[]).forEach(function(s){if(s&&s.vat)return;var n=parseInt(s.billNo);if(!isNaN(n)&&n>maxNo)maxNo=n;});
     DB.billSeq=maxNo;
   }
   DB.billSeq++;
@@ -2307,7 +2407,7 @@ function getShopPhone(){
 
 // ===== IMPROVEMENT #8: BILL SEQUENCE SECURITY =====
 function validateBillSequence(){
-  var billNos=DB.sales.map(function(s){return parseInt(s.billNo);}).filter(function(n){return!isNaN(n);}).sort(function(a,b){return a-b;});
+  var billNos=DB.sales.filter(function(s){return !s.vat;}).map(function(s){return parseInt(s.billNo);}).filter(function(n){return!isNaN(n);}).sort(function(a,b){return a-b;});
   for(var i=1;i<billNos.length;i++){
     if(billNos[i]!==billNos[i-1]+1){
       console.warn('⚠️ Bill sequence gap detected at '+billNos[i]);
@@ -2682,9 +2782,14 @@ function recalcCart(){
     var afterDisc = Math.round((sub - da) * 100) / 100;
     
     // Step 2: round the bill to the nearest Rs.10 (shown separately as "Round off")
-    var rounding = !(DB.settings && DB.settings.roundingEnabled === false);
-    var tot = rounding ? Math.round(afterDisc / 10) * 10 : afterDisc;
-    var roundOff = Math.round((tot - afterDisc) * 100) / 100;
+    // VAT bill: add VAT on top of the (discounted) selling price, no Rs.10 rounding
+    var isVat = isVatCart(), vr = vatRate(), vatAmt = 0;
+    if(isVat) vatAmt = Math.round(afterDisc * vr) / 100;
+    var rounding = !isVat && !(DB.settings && DB.settings.roundingEnabled === false);
+    var tot = rounding ? Math.round(afterDisc / 10) * 10 : Math.round((afterDisc + vatAmt) * 100) / 100;
+    var roundOff = isVat ? 0 : Math.round((tot - afterDisc) * 100) / 100;
+    var vatRow = ge('ct-vat-row');
+    if(vatRow){ vatRow.style.display = isVat ? 'flex' : 'none'; if(ge('ct-vat-lbl')) ge('ct-vat-lbl').textContent = 'VAT ' + vr + '%'; if(ge('ct-vat')) ge('ct-vat').textContent = fmt(vatAmt); }
     var effectiveDisc = discVal;
     var roRow = ge('ct-ro-row');
     if(roRow){ roRow.style.display = Math.abs(roundOff) >= 0.01 ? 'flex' : 'none'; if(ge('ct-ro')) ge('ct-ro').textContent = (roundOff>0?'+':'') + Number(roundOff).toFixed(2); }
@@ -2706,13 +2811,13 @@ function recalcCart(){
       }
     }
     
-    return{sub:sub,da:da,tax:0,tot:tot,disc:effectiveDisc,enteredDisc:discVal,roundOff:roundOff};
+    return{sub:sub,da:da,tax:vatAmt,tot:tot,disc:effectiveDisc,enteredDisc:discVal,roundOff:roundOff,vat:isVat,vatRate:vr,net:afterDisc};
   } catch(e) {
     console.error('Error in recalcCart:', e);
     return {sub:0,da:0,tax:0,tot:0,disc:0};
   }
 }
-function clearCart(){window._loadedQuoteId=null;cart=[];ge('ct-disc').value=0;renderCart();}
+function clearCart(){window._loadedQuoteId=null;cart=[];ge('ct-disc').value=0;if(ge('ct-billtype'))ge('ct-billtype').value='';renderCart();}
 function holdSale(){if(!cart.length){toast('Cart empty','err');return;}DB.pos.push({cart:JSON.parse(JSON.stringify(cart)),t:Date.now()});clearCart();saveDB();toast('Sale held','inf');}
 function recallHeld(){if(!DB.pos.length){toast('No held sales','err');return;}cart=DB.pos.pop().cart;renderCart();saveDB();toast('Sale recalled','ok');}
 
@@ -2735,6 +2840,10 @@ function openCheckout(){
     if(coSub) coSub.textContent=fmt(t.sub);
     if(coDisc) coDisc.textContent='-'+fmt(t.da);
     if(coTotal) coTotal.textContent=fmt(t.tot);
+    var coVatRow=ge('co-vat-row');
+    if(coVatRow){ coVatRow.style.display=t.vat?'flex':'none'; if(ge('co-vat-lbl')) ge('co-vat-lbl').textContent='VAT '+t.vatRate+'%'; if(ge('co-vat')) ge('co-vat').textContent=fmt(t.tax||0); }
+    if(ge('co-type')) ge('co-type').innerHTML=t.vat?' <span style="background:var(--acc);color:#fff;border-radius:4px;padding:1px 8px;font-size:13px;margin-left:6px">VAT BILL</span>':'';
+    if(ge('co-tin-grp')){ ge('co-tin-grp').style.display=t.vat?'flex':'none'; var coCust=saleCust(ge('cart-cust')?ge('cart-cust').value:''); if(ge('co-tin')) ge('co-tin').value=(coCust&&coCust.vatTin)||''; }
     if(coTend) coTend.value='';
     if(coChg) coChg.textContent='Rs. 0.00';
     if(coChgRow) coChgRow.style.display='none';
@@ -2791,18 +2900,27 @@ function completeSale(doPrint){
     
     var t=recalcCart();
     var cid=cs.value,cn=cs.options[cs.selectedIndex].text;
-    var billNo=getNextBillNo();
+    var isVatBill=!!t.vat;
+    var buyerTin=isVatBill&&ge('co-tin')?String(ge('co-tin').value||'').replace(/\s+/g,'').slice(0,20):'';
+    // VAT number is only taken when the sale is saved, so cancelling leaves no gap in the VAT series
+    var billNo=isVatBill?peekNextVatNo():getNextBillNo();
     var summary=cart.map(function(i){return i.name+' ('+i.qty+'x @ Rs.'+i.price.toFixed(2)+')';}).join('<br>');
     
     showConfirm(
       'Complete Sale?',
-      '<strong>Bill No:</strong> '+billNo+'<br><strong>Customer:</strong> '+cn+'<br><strong>Items:</strong><br>'+summary+'<br><br><strong>Total:</strong> <span style="font-size:16px;color:var(--acc)">'+fmt(t.tot)+'</span>',
+      (isVatBill?'<div style="background:var(--acc);color:#fff;border-radius:4px;padding:4px 8px;font-weight:700;display:inline-block;margin-bottom:6px">VAT BILL ('+t.vatRate+'%)</div><br><strong>VAT Invoice No:</strong> ':'<strong>Bill No:</strong> ')+billNo+'<br><strong>Customer:</strong> '+cn+'<br><strong>Items:</strong><br>'+summary+(isVatBill?'<br><br>Value of supply: '+fmt(t.net)+'<br>VAT '+t.vatRate+'%: '+fmt(t.tax):'')+'<br><br><strong>Total:</strong> <span style="font-size:16px;color:var(--acc)">'+fmt(t.tot)+'</span>',
       function(){
         try {
+          if(isVatBill) billNo=getNextVatNo();
           cart.forEach(function(item){var p=DB.parts.find(function(x){return x.id===item.pid;});if(p)p.qty=Math.max(0,p.qty-item.qty);});
           var sale={id:'SA'+Date.now(),billNo:billNo,date:new Date().toISOString(),customer:cn,custId:cid,
             items:cart.map(function(i){return{pid:i.pid,name:i.name,qty:i.qty,price:i.price,cost:i.cost};}),
             sub:t.sub,tax:t.tax,disc:t.disc,da:t.da,total:t.tot,pay:ge('co-method').value,note:ge('co-note').value,printed:!!doPrint,vehicle:vehSel().label,vehId:vehSel().id,poRef:(ge('co-poref')?ge('co-poref').value.trim():''),due:(ge('co-method').value==='Credit (Account)'?crAddDays(crToday(),(function(){var cc=dbtCust(cid);return cc&&cc.terms!=null?cc.terms:30;})()):''),processedBy:window._currentUser?window._currentUser.displayName:'Unknown'};
+          if(isVatBill){
+            sale.vat=true;sale.vatRate=t.vatRate;sale.net=t.net;sale.vatAmt=t.tax;sale.supplyDate=sale.date;
+            sale.buyerTin=buyerTin;sale.sellerTin=(DB.settings&&DB.settings.vatTin)||'';
+            if(buyerTin&&cid&&cid!=='walk-in'){var tinCust=saleCust(cid);if(tinCust&&!tinCust.vatTin)tinCust.vatTin=buyerTin;}
+          }
           DB.sales.push(sale);
           try{logAudit('sale',{bill:billNo,customer:cn,total:t.tot,discount:t.da>0?t.da:0,pay:sale.pay,items:cart.length});}catch(e){}
           if(window._loadedQuoteId){var lq=qtFind(window._loadedQuoteId);if(lq){lq.status='Sold';lq.billNo=billNo;}window._loadedQuoteId=null;}
@@ -2859,9 +2977,16 @@ function printReceipt(s){
     +'<div style="text-align:center;font-size:10px;margin-top:2px">Tel: 077 601 5097 / 075 511 0912</div>'
     +'<div style="text-align:center;font-size:10px">052 222 3099</div>'
     +line
-    +'<div style="font-size:11px">Bill No: <strong>'+(s.billNo||'-')+'</strong></div>'
-    +'<div style="font-size:11px">'+new Date(s.date).toLocaleString()+'</div>'
+    +(s.vat
+      ?((s.sellerTin||(DB.settings&&DB.settings.vatTin))?'<div style="text-align:center;font-size:10px">VAT TIN: '+upEsc(s.sellerTin||DB.settings.vatTin)+'</div>':'')
+        +'<div style="text-align:center;font-weight:bold;font-size:14px;letter-spacing:1px">TAX INVOICE</div>'+line
+        +'<div style="font-size:11px">Invoice No: <strong>'+upEsc(s.billNo||'-')+'</strong></div>'
+        +'<div style="font-size:11px">Date of invoice: '+new Date(s.date).toLocaleString()+'</div>'
+        +'<div style="font-size:11px">Date of supply: '+new Date(s.supplyDate||s.date).toLocaleDateString()+'</div>'
+      :'<div style="font-size:11px">Bill No: <strong>'+(s.billNo||'-')+'</strong></div>'
+        +'<div style="font-size:11px">'+new Date(s.date).toLocaleString()+'</div>')
     +'<div style="font-size:11px">Customer: '+s.customer+'</div>'
+    +(s.vat?'<div style="font-size:11px">Buyer TIN: '+(s.buyerTin?upEsc(s.buyerTin):'-')+'</div>':'')
     +(s.vehicle?'<div style="font-size:11px">Vehicle: '+s.vehicle+'</div>':'')
     +(s.poRef?'<div style="font-size:11px">PO Ref: '+s.poRef+'</div>':'')
     +(s.due?'<div style="font-size:11px">Due: '+s.due+'</div>':'')
@@ -2872,6 +2997,10 @@ function printReceipt(s){
     +row('Subtotal:',fmt(s.sub).replace('Rs. ',''))
     +(s.disc>0?row('Discount ('+Number(s.disc).toFixed(2)+'%):','-'+fmt(typeof s.da==='number'?s.da:(s.sub*s.disc/100)).replace('Rs. ','')):'')
     +(function(){
+        if(s.vat){
+          return row('Value of supply:',fmt(s.net).replace('Rs. ',''))
+            +row('VAT '+s.vatRate+'%:',fmt(s.vatAmt).replace('Rs. ',''));
+        }
         var afterDisc=s.sub-(typeof s.da==='number'?s.da:(s.sub*s.disc/100));
         var roundOff=s.total-afterDisc;
         if(Math.abs(roundOff)>=0.01){
@@ -2880,7 +3009,7 @@ function printReceipt(s){
         return '';
       })()
     +'<div style="border-top:1px solid #000;margin:4px 0"></div>'
-    +row('TOTAL (Rs.):',fmt(s.total).replace('Rs. ',''),true)
+    +row(s.vat?'TOTAL incl. VAT:':'TOTAL (Rs.):',fmt(s.total).replace('Rs. ',''),true)
     +line
     +'<div style="text-align:center;font-size:11px;margin-top:6px">Thank you for your business!</div>'
     +'<div style="text-align:center;font-size:10px;margin-top:2px">Please keep this bill for returns</div>'
@@ -2899,7 +3028,8 @@ function buildReceiptText(s){
   lines.push('No. 30, Kandy Road, Nuwara Eliya');
   lines.push('Tel: 077 601 5097 / 075 511 0912');
   lines.push('');
-  lines.push('Bill No: *'+(s.billNo||'-')+'*');
+  if(s.vat){lines.push('*TAX INVOICE*');if(s.sellerTin)lines.push('VAT TIN: '+s.sellerTin);lines.push('Invoice No: *'+(s.billNo||'-')+'*');}
+  else lines.push('Bill No: *'+(s.billNo||'-')+'*');
   lines.push(new Date(s.date).toLocaleString());
   lines.push('Customer: '+(s.customer||'Walk-in'));
   if(s.vehicle)lines.push('Vehicle: '+s.vehicle);
@@ -2915,7 +3045,8 @@ function buildReceiptText(s){
     var da=typeof s.da==='number'?s.da:(s.sub*s.disc/100);
     lines.push('Discount ('+Number(s.disc).toFixed(2)+'%): -Rs.'+Number(da).toFixed(2));
   }
-  lines.push('*TOTAL: Rs.'+Number(s.total).toFixed(2)+'*');
+  if(s.vat){lines.push('Value of supply: Rs.'+Number(s.net).toFixed(2));lines.push('VAT '+s.vatRate+'%: Rs.'+Number(s.vatAmt).toFixed(2));if(s.buyerTin)lines.push('Buyer TIN: '+s.buyerTin);}
+  lines.push('*TOTAL'+(s.vat?' incl. VAT':'')+': Rs.'+Number(s.total).toFixed(2)+'*');
   lines.push('Payment: '+(s.pay||'-'));
   lines.push('');
   lines.push('Thank you for your business! 🙏');
@@ -3916,9 +4047,10 @@ function renderReports(){
   var days=parseInt(ge('rep-period').value)||30,cut=new Date(Date.now()-days*86400000);
   var sales=DB.sales.filter(function(s){return new Date(s.date)>=cut;});
   var returnsInPeriod=(DB.returns||[]).filter(function(r){return new Date(r.date)>=cut;});
-  var grossSales=sales.reduce(function(a,s){return a+s.total;},0);
+  // Sales and profit are counted WITHOUT VAT (VAT belongs to the IRD, not the shop)
+  var grossSales=sales.reduce(function(a,s){return a+s.total-(s.vat?(Number(s.vatAmt)||0):0);},0);
   var grossCost=sales.reduce(function(a,s){return a+s.items.reduce(function(b,i){return b+(i.cost||0)*i.qty;},0);},0);
-  var refunded=returnsInPeriod.reduce(function(a,r){return a+(Number(r.refundAmount)||0);},0);
+  var refunded=returnsInPeriod.reduce(function(a,r){return a+(Number(r.refundAmount)||0)-(r.vat?(Number(r.vatAmt)||0):0);},0);
   var restockedCost=returnsInPeriod.reduce(function(a,r){return a+(r.items||[]).reduce(function(b,i){return b+(i.restocked?(Number(i.cost)||0)*(Number(i.qty)||0):0);},0);},0);
   var ts=grossSales-refunded, tc=grossCost-restockedCost;
   var profit=ts-tc,marginPct=ts>0?(profit/ts*100):0,margin=ts>0?marginPct.toFixed(1)+'%':'-';
@@ -3932,6 +4064,18 @@ function renderReports(){
   ge('r-txns').textContent=sales.length;ge('r-avg').textContent='Avg '+fmt(sales.length?ts/sales.length:0);
   ge('r-top').textContent=top?top.split(' ').slice(0,2).join(' '):'-';
   ge('r-low').textContent=low;ge('r-ival').textContent='Rs. '+ival.toFixed(0);
+  try{
+    var vatBills=sales.filter(function(s){return s.vat;});
+    var vatOut=vatBills.reduce(function(a,s){return a+(Number(s.vatAmt)||0);},0);
+    var vatBack=returnsInPeriod.reduce(function(a,r){return a+(r.vat?(Number(r.vatAmt)||0):0);},0);
+    if(ge('r-vat')) ge('r-vat').textContent='Rs. '+(vatOut-vatBack).toFixed(2);
+    if(ge('r-vat2')) ge('r-vat2').textContent=vatBills.length+' VAT bill(s)'+(vatBack?' · credit notes -Rs. '+vatBack.toFixed(2):'')+' · sales shown without VAT';
+    var st=DB.settings||{};
+    if(ge('vat-set-tin')&&document.activeElement!==ge('vat-set-tin')) ge('vat-set-tin').value=st.vatTin||'';
+    if(ge('vat-set-branch')&&document.activeElement!==ge('vat-set-branch')) ge('vat-set-branch').value=st.vatBranch||'';
+    if(ge('vat-set-rate')&&document.activeElement!==ge('vat-set-rate')) ge('vat-set-rate').value=vatRate();
+    if(ge('vat-set-next')) ge('vat-set-next').textContent=peekNextVatNo();
+  }catch(e){console.warn('VAT report error',e);}
   ge('r-sales-body').innerHTML=sales.slice().reverse().slice(0,8).map(function(s){return '<tr><td class="mono">'+new Date(s.date).toLocaleDateString()+'</td><td>'+s.customer+'</td><td>'+s.items.length+' item(s)</td><td class="price">'+fmt(s.total)+'</td></tr>';}).join('')||'<tr><td colspan="4" style="text-align:center;color:var(--mut);padding:16px">No sales</td></tr>';
   var pr={};sales.forEach(function(s){s.items.forEach(function(i){if(!pr[i.name])pr[i.name]={qty:0,rev:0};pr[i.name].qty+=i.qty;pr[i.name].rev+=i.price*i.qty;});});
   ge('r-top-body').innerHTML=Object.keys(pr).sort(function(a,b){return pr[b].rev-pr[a].rev;}).slice(0,8).map(function(nm){return '<tr><td style="font-weight:600">'+nm.split(',')[0]+'</td><td class="mono">'+pr[nm].qty+'</td><td class="price">'+fmt(pr[nm].rev)+'</td></tr>';}).join('')||'<tr><td colspan="3" style="text-align:center;color:var(--mut);padding:16px">No data</td></tr>';
@@ -4417,6 +4561,7 @@ document.addEventListener('DOMContentLoaded',function(){
   ge('btn-recall').addEventListener('click',recallHeld);
   ge('btn-clear').addEventListener('click',clearCart);
   ge('ct-disc').addEventListener('input',recalcCart);
+  if(ge('ct-billtype')) ge('ct-billtype').addEventListener('change',recalcCart);
   ge('btn-hold').addEventListener('click',holdSale);
   ge('btn-checkout').addEventListener('click',openCheckout);
   
