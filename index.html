@@ -120,6 +120,9 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
 .pcard{background:var(--sur);border:1.5px solid var(--brd);border-radius:5px;padding:10px;cursor:pointer;display:flex;flex-direction:column;gap:3px}
 .pcard:hover{border-color:var(--acc);box-shadow:0 2px 8px rgba(200,75,47,.12)}
 .pcard.oos{opacity:.5;cursor:not-allowed;pointer-events:none}
+.pcard.oos.zs-ok{opacity:.75;cursor:pointer;pointer-events:auto}
+.pcard.np-card{border-style:dashed;border-color:var(--acc);color:var(--acc);justify-content:center;text-align:center}
+.twarn{background:#b8860b;color:#fff}
 .pcard-sku{font-family:'DM Mono',monospace;font-size:10px;color:var(--mut)}
 .pcard-name{font-weight:600;font-size:12px;line-height:1.3}
 .pcard-price{font-family:'DM Mono',monospace;font-size:13px;color:var(--acc);margin-top:2px;font-weight:500}
@@ -286,6 +289,7 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
       <button class="btn bp bsm" id="btn-barcode-pos" title="Scan barcode to add to cart" style="padding:6px 14px;font-size:20px;line-height:1;background:var(--grn)">&#127379;</button>
       <button class="btn bs bsm" id="btn-scan-pos">&#128247; Cam</button>
     </div>
+    <div id="zs-bar" style="display:none;align-items:center;gap:8px;flex-wrap:wrap;font-size:12px;padding:4px 2px 6px"><label style="display:flex;align-items:center;gap:6px;cursor:pointer;font-weight:600"><input type="checkbox" id="zs-toggle" style="width:auto"> Allow billing at zero stock</label><span class="muted" id="zs-note" style="font-size:11px"></span></div>
     <div class="pcats" id="pos-cats"></div>
     <div class="pprods" id="pos-prods"></div>
   </div>
@@ -662,6 +666,21 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
     <div class="fg full"><label>Description</label><textarea id="f-desc" rows="2"></textarea></div>
   </div>
   <div class="ma"><button class="btn bs" data-close="part-ov">Cancel</button><button class="btn bp" id="btn-save-part">Save Part</button></div>
+</div></div>
+
+<div class="overlay" id="np-ov"><div class="modal">
+  <div class="mt">&#10133; New part — add to cart &amp; inventory</div>
+  <div class="fgrid">
+    <div class="fg full"><label>Part No *</label><input id="np-name" placeholder="e.g. TO-80"></div>
+    <div class="fg full"><label>Description</label><input id="np-desc" placeholder="e.g. C.V.Joint Vigo KUN25"></div>
+    <div class="fg"><label>Sell Price *</label><input id="np-price" type="number" step="0.01" min="0" placeholder="0.00"></div>
+    <div class="fg"><label>Cost Price</label><input id="np-cost" type="number" step="0.01" min="0" placeholder="Leave blank if not known"></div>
+    <div class="fg full"><label>Category</label><select id="np-cat"></select></div>
+    <div class="fg"><label>Stock on hand (incl. this one)</label><input id="np-qty" type="number" min="0" step="1" value="1"></div>
+    <div class="fg"><label>Location</label><input id="np-loc" placeholder="e.g. A3"></div>
+  </div>
+  <div id="np-warn" style="display:none;margin-top:8px;font-size:12px;background:var(--sur2);border:1px solid var(--acc);border-radius:5px;padding:8px 10px"></div>
+  <div class="ma"><button class="btn bs" data-close="np-ov">Cancel</button><button class="btn bp" id="btn-np-save">Add to cart</button></div>
 </div></div>
 
 <div class="overlay" id="co-ov"><div class="modal">
@@ -2479,6 +2498,7 @@ function canAccessPanel(id){
 function applyRoleAccess(){
   var owner=isOwnerUser();
   var rab=document.getElementById('btn-reorder-all'); if(rab) rab.style.display=owner?'':'none';
+  try{zsSyncBar();}catch(e){}
   OWNER_ONLY_PANELS.forEach(function(id){
     var b=document.querySelector('.tnav[data-panel="'+id+'"]');
     if(b)b.style.display=owner?'':'none';
@@ -2663,18 +2683,24 @@ function renderProds(){
   var data=DB.parts.filter(function(p){
     return(!q||p.name.toLowerCase().indexOf(q)>-1||p.sku.toLowerCase().indexOf(q)>-1||(p.barcode||'').indexOf(q)>-1||(p.desc||'').toLowerCase().indexOf(q)>-1)&&(!posCat||p.category===posCat);
   });
-  var h='';
+  var h='',zsOn=zsAllowed();
+  zsSyncBar();
   data.forEach(function(p){
     var s=p.qty===0?'out':p.qty<=p.reorder?'low':'ok';
     var st=p.qty===0?'Out of stock':p.qty<=p.reorder?'Low: '+p.qty:p.qty+' in stock';
-    h+='<div class="pcard'+(p.qty===0?' oos':'')+'" data-pid="'+p.id+'" style="cursor:'+( p.qty===0?'default':'pointer')+';user-select:none">'
+    h+='<div class="pcard'+(p.qty===0?' oos'+(zsOn?' zs-ok':''):'')+'" data-pid="'+p.id+'" style="cursor:'+( p.qty===0&&!zsOn?'default':'pointer')+';user-select:none">'
       +'<div class="pcard-sku">'+p.sku+'</div>'
       +'<div class="pcard-name">'+p.name+'</div>'
       +'<div class="pcard-price">'+fmt(p.price)+'</div>'
       +'<div class="pcard-st st'+s+'">'+st+'</div></div>';
   });
+  var rawQ=(ge('pos-search').value||'').trim();
+  if(rawQ&&!npExact(rawQ)){
+    h+='<div class="pcard np-card" id="np-card" style="user-select:none"><div style="font-size:20px">&#10133;</div><div class="pcard-name">Add "'+npEsc(rawQ)+'" as a new part</div><div style="font-size:10px">Saves it to inventory and the cart</div></div>';
+  }
   ge('pos-prods').innerHTML=h||'<div style="padding:20px;color:var(--mut);text-align:center">No parts found</div>';
-  ge('pos-prods').querySelectorAll('.pcard').forEach(function(card){
+  var npc=ge('np-card');if(npc)npc.addEventListener('click',function(e){e.preventDefault();e.stopPropagation();npOpen(rawQ);});
+  ge('pos-prods').querySelectorAll('.pcard:not(.np-card)').forEach(function(card){
     card.addEventListener('click',function(e){
       e.preventDefault();
       e.stopPropagation();
@@ -2685,28 +2711,131 @@ function renderProds(){
   });
 }
 
+// ===== BILLING AT ZERO STOCK (owner switch, synced in DB.settings) =====
+// While stock is still being entered, parts showing 0 stock can still be billed.
+// ON unless the owner switches it off; stock never goes below 0 after a sale.
+function zsAllowed(){return !(DB&&DB.settings&&DB.settings.allowZeroStockBill===false);}
+function zsStockOf(pid){var p=(DB.parts||[]).find(function(x){return x.id===pid;});return p?(Number(p.qty)||0):null;}
+function zsSyncBar(){
+  var bar=ge('zs-bar'),tg=ge('zs-toggle'),nt=ge('zs-note');if(!bar||!tg)return;
+  bar.style.display=isOwnerUser()?'flex':'none';
+  tg.checked=zsAllowed();
+  if(nt)nt.textContent=zsAllowed()?'On: parts showing 0 stock can be billed (turn off once stock is entered)':'Off: parts with 0 stock cannot be billed';
+}
+function zsSetAllowed(on){
+  if(!isOwnerUser()){toast('Only the owner can change this','err');zsSyncBar();return;}
+  if(!DB.settings)DB.settings={};
+  DB.settings.allowZeroStockBill=!!on;
+  saveDB();try{logAudit('setting_changed',{key:'allowZeroStockBill',value:!!on});}catch(e){}
+  toast(on?'Billing at zero stock is ON':'Billing at zero stock is OFF — 0-stock parts are blocked again','ok');
+  zsSyncBar();try{renderProds();}catch(e){}try{renderCart();}catch(e){}
+}
+
+// ===== NEW PART FROM THE CART =====
+// A part typed in the POS search that isn't in inventory can be added from there:
+// it is saved as a new product (inventory + cloud sync) and put in the cart.
+function npEsc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function npExact(raw){
+  var t=String(raw||'').trim().toLowerCase();if(!t)return null;
+  return (DB.parts||[]).find(function(p){return String(p.name||'').trim().toLowerCase()===t||String(p.sku||'').trim().toLowerCase()===t||(p.barcode&&String(p.barcode).trim().toLowerCase()===t);})||null;
+}
+function npSimilar(raw){
+  var n=normalizePartNo(raw);if(!n)return [];
+  return (DB.parts||[]).filter(function(p){return normalizePartNo(p.name)===n||normalizePartNo(p.sku)===n||(p.barcode&&normalizePartNo(p.barcode)===n);});
+}
+var _npForce='',_npCatPicked=false;
+function npCatList(){
+  var seen={},out=[];
+  function add(c){c=String(c||'').trim();if(c&&!seen[c.toLowerCase()]){seen[c.toLowerCase()]=1;out.push(c);}}
+  var fc=ge('f-cat');if(fc)Array.prototype.forEach.call(fc.options,function(o){add(o.value||o.textContent);});
+  (DB.parts||[]).forEach(function(p){add(p.category);});
+  add('Uncategorized');
+  return out.sort(function(a,b){return a.localeCompare(b);});
+}
+function npGuessCat(){
+  if(_npCatPicked)return;
+  var txt=(ge('np-name').value+' '+ge('np-desc').value).trim(),c='Uncategorized';
+  try{if(txt&&typeof detectCategory==='function')c=detectCategory(txt)||'Uncategorized';}catch(e){}
+  var sel=ge('np-cat');
+  if(!Array.prototype.some.call(sel.options,function(o){return o.value===c;})){var o=document.createElement('option');o.value=c;o.textContent=c;sel.appendChild(o);}
+  sel.value=c;
+}
+function npOpen(raw){
+  _npForce='';
+  ge('np-name').value=String(raw||'').trim();
+  ['np-desc','np-price','np-cost','np-loc'].forEach(function(id){ge(id).value='';});
+  ge('np-qty').value='1';
+  _npCatPicked=false;
+  ge('np-cat').innerHTML=npCatList().map(function(c){return '<option value="'+npEsc(c)+'">'+npEsc(c)+'</option>';}).join('');
+  npGuessCat();
+  ge('np-warn').style.display='none';ge('np-warn').innerHTML='';
+  ge('btn-np-save').textContent='Add to cart';
+  openOv('np-ov');
+  setTimeout(function(){try{ge(ge('np-name').value?'np-price':'np-name').focus();}catch(e){}},50);
+}
+function npUseExisting(pid){closeOv('np-ov');ge('pos-search').value='';renderProds();addCart(pid);}
+function npSave(){
+  var nm=ge('np-name').value.trim(),desc=ge('np-desc').value.trim();
+  var price=parseFloat(ge('np-price').value),cost=parseFloat(ge('np-cost').value);
+  var qtyRaw=ge('np-qty').value,qty=qtyRaw===''?1:parseInt(qtyRaw,10);
+  if(!nm){toast('Enter the part no','err');ge('np-name').focus();return;}
+  if(!isValidPrice(price)){toast('Enter a valid selling price','err');ge('np-price').focus();return;}
+  if(isNaN(cost)||cost<0)cost=0;
+  if(isNaN(qty)||qty<0||qty>9999){toast('Stock on hand must be 0 to 9999','err');ge('np-qty').focus();return;}
+  if(!zsAllowed()&&qty<1){toast('Billing at zero stock is off — stock on hand must be at least 1','err');ge('np-qty').focus();return;}
+  // exact match: never create a duplicate, use the part that's already there
+  var ex=npExact(nm);
+  if(ex){npUseExisting(ex.id);toast(ex.name+' is already in inventory (SKU '+ex.sku+') — added that one','ok');return;}
+  // near match (same letters/numbers, different dashes/spaces): ask once
+  var sim=npSimilar(nm);
+  if(sim.length&&_npForce!==nm){
+    _npForce=nm;
+    var w=ge('np-warn');
+    w.innerHTML='&#9888; Looks like this part is already in inventory:<br>'+sim.slice(0,5).map(function(p){return '<button class="btn bs bsm np-use" data-pid="'+npEsc(p.id)+'" style="margin:4px 4px 0 0">Use '+npEsc(p.name)+' (SKU '+npEsc(p.sku)+', '+(Number(p.qty)||0)+' in stock)</button>';}).join('')+'<div class="muted" style="margin-top:6px">If it really is a different part (e.g. a different origin), press <strong>Create new anyway</strong>.</div>';
+    w.style.display='block';
+    w.querySelectorAll('.np-use').forEach(function(b){b.addEventListener('click',function(){npUseExisting(this.getAttribute('data-pid'));});});
+    ge('btn-np-save').textContent='Create new anyway';
+    return;
+  }
+  var cat=String(ge('np-cat').value||'').trim()||'Uncategorized';
+  var p={id:'P'+Date.now(),sku:generateSKU(nm),name:nm,category:cat,qty:qty,reorder:1,
+    cost:Math.round(cost*100)/100,price:Math.round(price*100)/100,supplier:'',location:ge('np-loc').value.trim(),
+    barcode:'BC'+Date.now(),group:'',desc:desc,addedFrom:'pos-cart',addedAt:new Date().toISOString(),
+    addedBy:(window._currentUser&&window._currentUser.displayName)||''};
+  DB.parts.push(p);
+  try{logAudit('part_added',{product:p.name,sku:p.sku,stock:p.qty,price:p.price,via:'POS cart'});}catch(e){}
+  saveDB();
+  closeOv('np-ov');ge('pos-search').value='';
+  try{renderCats();}catch(e){}
+  renderProds();
+  addCart(p.id);
+  toast('New part '+p.name+' saved to inventory (SKU '+p.sku+') and added to cart','ok');
+}
+
 function addCart(pid){
   console.log('🛒 Adding to cart - PID:', pid);
   var p=DB.parts.find(function(x){return x.id===pid;});
   console.log('📦 Found product:', p);
   if(!p){toast('Product not found','err');return;}
-  if(p.qty===0){toast('Out of stock','err');return;}
+  if(!zsAllowed()&&!(Number(p.qty)>0)){toast('Out of stock','err');return;}
   // Ensure price and cost exist
   if(!p.price||p.price<=0){console.warn('⚠️ Product missing price, using cost*1.15');p.price=p.cost*1.15;}
   if(!p.cost||p.cost<=0){console.warn('⚠️ Product missing cost');p.cost=0;}
   var ex=cart.find(function(c){return c.pid===pid;});
-  if(ex){if(ex.qty>=p.qty){toast('Not enough stock','err');return;}ex.qty++;}
+  if(ex){if(!zsAllowed()&&ex.qty>=p.qty){toast('Not enough stock','err');return;}ex.qty++;}
   else cart.push({pid:pid,name:p.name,sku:p.sku,price:p.price,cost:p.cost,qty:1,max:p.qty});
   console.log('✅ Cart updated:', cart);
   renderCart();
-  toast(p.name+' added to cart','ok');
+  var inCart=ex?ex.qty:1;
+  if(inCart>(Number(p.qty)||0))toast(p.name+' added — only '+(Number(p.qty)||0)+' in stock. Billing it anyway; enter its stock later','warn');
+  else toast(p.name+' added to cart','ok');
 }
 function removeCart(pid){cart=cart.filter(function(c){return c.pid!==pid;});renderCart();}
 function chgQty(pid,d){
   var i=cart.find(function(c){return c.pid===pid;});
   if(!i)return;
   i.qty+=d;
-  if(i.qty>i.max){i.qty=i.max;toast('Max stock','err');}
+  if(!zsAllowed()&&i.qty>i.max){i.qty=i.max;toast('Max stock','err');}
   if(i.qty<1)removeCart(pid);
   else renderCart();
 }
@@ -2715,7 +2844,8 @@ function renderCart(){
   ge('cart-empty').style.display=cart.length?'none':'flex';
   var h='';
   cart.forEach(function(item){
-    h+='<div class="ci"><div class="cii"><div class="cin">'+item.name+'</div><div class="cis">'+item.sku+'</div>'
+    var stk=zsStockOf(item.pid),short=stk!==null&&item.qty>stk;
+    h+='<div class="ci"><div class="cii"><div class="cin">'+item.name+'</div><div class="cis">'+item.sku+(short?' <span style="color:#b8860b;font-weight:700">&#9888; '+stk+' in stock</span>':'')+'</div>'
       +'<div class="ciq">'
       +'<button class="qb" data-pid="'+item.pid+'" data-d="-1">-</button>'
       +'<span class="qn">'+item.qty+'</span>'
@@ -2895,7 +3025,7 @@ function completeSale(doPrint){
     // Validate all cart items have valid prices
     for(var i=0;i<cart.length;i++){
       if(!isValidPrice(cart[i].price)){toast(cart[i].name+': Invalid price','err');return;}
-      if(cart[i].qty<1||cart[i].qty>cart[i].max){toast(cart[i].name+': Invalid quantity or exceeds stock','err');return;}
+      if(cart[i].qty<1||(!zsAllowed()&&cart[i].qty>cart[i].max)){toast(cart[i].name+': Invalid quantity or exceeds stock','err');return;}
     }
     
     var t=recalcCart();
@@ -3563,8 +3693,8 @@ function handleBarcodeResult(code){
   if(part.qty===0){
     ge('bc-res-meta').textContent += ' | OUT OF STOCK';
     ge('bc-res-meta').style.color='var(--acc)';
-    ge('btn-bc-add-cart').disabled=true;
-    ge('btn-bc-add-cart').textContent='Out of Stock';
+    ge('btn-bc-add-cart').disabled=!zsAllowed();
+    ge('btn-bc-add-cart').textContent=zsAllowed()?'+ Add to Cart (0 in stock)':'Out of Stock';
   } else {
     ge('bc-res-meta').style.color='';
     ge('btn-bc-add-cart').disabled=false;
@@ -3580,18 +3710,20 @@ function addBarcodeToCart(){
   if(!bcCurrentPart){ toast('No part selected','err'); return; }
   var qty = parseInt(ge('bc-res-qty').value)||1;
   if(qty<1){ toast('Qty must be at least 1','err'); return; }
-  if(qty > bcCurrentPart.qty){ toast('Only '+bcCurrentPart.qty+' in stock','err'); return; }
+  if(!zsAllowed() && qty > bcCurrentPart.qty){ toast('Only '+bcCurrentPart.qty+' in stock','err'); return; }
 
   // Add to cart
   var ex = cart.find(function(c){ return c.pid===bcCurrentPart.id; });
   if(ex){
     var newQty = ex.qty + qty;
-    if(newQty > bcCurrentPart.qty){ toast('Not enough stock','err'); return; }
+    if(!zsAllowed() && newQty > bcCurrentPart.qty){ toast('Not enough stock','err'); return; }
     ex.qty = newQty;
   } else {
     cart.push({pid:bcCurrentPart.id, name:bcCurrentPart.name, sku:bcCurrentPart.sku, price:bcCurrentPart.price, cost:bcCurrentPart.cost, qty:qty, max:bcCurrentPart.qty});
   }
   renderCart();
+  var bcIn=cart.find(function(c){ return c.pid===bcCurrentPart.id; });
+  if(bcIn && bcIn.qty>(Number(bcCurrentPart.qty)||0)) toast(bcCurrentPart.name+': only '+(Number(bcCurrentPart.qty)||0)+' in stock. Billing it anyway; enter its stock later','warn');
 
   // Add to scan history
   bcScanHistory.unshift(bcCurrentPart.name+' x'+qty);
@@ -3645,19 +3777,21 @@ function initBarcodeKeyboardListener(){
           toast('Barcode not found: '+code,'err');
           return;
         }
-        if(part.qty===0){
+        if(!zsAllowed() && !(Number(part.qty)>0)){
           toast(part.name+' is out of stock','err');
           return;
         }
         var ex = cart.find(function(c){ return c.pid===part.id; });
         if(ex){
-          if(ex.qty>=part.qty){ toast('Not enough stock','err'); return; }
+          if(!zsAllowed() && ex.qty>=part.qty){ toast('Not enough stock','err'); return; }
           ex.qty++;
         } else {
           cart.push({pid:part.id, name:part.name, sku:part.sku, price:part.price, cost:part.cost, qty:1, max:part.qty});
         }
         renderCart();
-        toast(part.name+' added to cart','ok');
+        var kIn=ex?ex.qty:1;
+        if(kIn>(Number(part.qty)||0)) toast(part.name+' added — only '+(Number(part.qty)||0)+' in stock. Billing it anyway; enter its stock later','warn');
+        else toast(part.name+' added to cart','ok');
       } else if(e.key.length===1 && !e.ctrlKey && !e.altKey && !e.metaKey){
         buf+=e.key; clearTimeout(timer);
         timer=setTimeout(function(){ buf=''; },200);
@@ -4591,6 +4725,12 @@ document.addEventListener('DOMContentLoaded',function(){
   document.querySelectorAll('.overlay').forEach(function(ov){ov.addEventListener('click',function(e){if(e.target===this&&this.id!=='scan-ov')closeOv(this.id);});});
   ge('scan-ov').addEventListener('click',function(e){if(e.target===this)closeScanner();});
   ge('pos-search').addEventListener('input',renderProds);
+  ge('zs-toggle').addEventListener('change',function(){zsSetAllowed(this.checked);});
+  ge('btn-np-save').addEventListener('click',npSave);
+  ['np-name','np-desc','np-price','np-cost','np-qty','np-loc'].forEach(function(id){ge(id).addEventListener('keydown',function(e){if(e.key==='Enter'){e.preventDefault();npSave();}});});
+  ge('np-name').addEventListener('input',function(){_npForce='';ge('np-warn').style.display='none';ge('btn-np-save').textContent='Add to cart';npGuessCat();});
+  ge('np-desc').addEventListener('input',npGuessCat);
+  ge('np-cat').addEventListener('change',function(){_npCatPicked=true;});
   ge('btn-scan-pos').addEventListener('click',function(){openScanner('pos');});
   ge('btn-barcode-pos').addEventListener('click',function(){openBarcodeScanner();});
   ge('btn-bc-close').addEventListener('click',closeBarcodeScanner);
@@ -9811,8 +9951,8 @@ function qtLoad(id){
     q.items.forEach(function(i){
       var p=(i.pid&&DB.parts.find(function(x){return x.id===i.pid;}))||(i.sku&&DB.parts.find(function(x){return x.sku===i.sku;}));
       if(!p){miss.push(i.name+' (not in inventory)');return;}
-      if(p.qty<=0){miss.push(i.name+' (out of stock)');return;}
-      var qty=Math.min(i.qty,p.qty);if(qty<i.qty)miss.push(i.name+' (only '+p.qty+' in stock)');
+      if(!zsAllowed()&&p.qty<=0){miss.push(i.name+' (out of stock)');return;}
+      var qty=zsAllowed()?i.qty:Math.min(i.qty,p.qty);if(qty<i.qty)miss.push(i.name+' (only '+p.qty+' in stock)');
       nc.push({pid:p.id,name:p.name,sku:p.sku,price:i.price,cost:p.cost||i.cost||0,qty:qty,max:p.qty});
     });
     if(!nc.length){toast('None of the quote items can be sold right now','err');return;}
@@ -10494,9 +10634,9 @@ function estAdd(text){
   var raw=text!=null?text:ge('est-add').value;if(!String(raw).trim())return;
   var p=estFindPart(raw);
   if(!p){toast('No product matches "'+raw+'" — pick one from the list','err');return;}
-  if(!(p.qty>0)){toast(p.name+' is out of stock','err');return;}
+  if(!zsAllowed()&&!(p.qty>0)){toast(p.name+' is out of stock','err');return;}
   var ex=EST.items.find(function(i){return i.pid===p.id;});
-  if(ex){if(ex.qty>=p.qty){toast('Only '+p.qty+' in stock','err');return;}ex.qty++;}
+  if(ex){if(!zsAllowed()&&ex.qty>=p.qty){toast('Only '+p.qty+' in stock','err');return;}ex.qty++;}
   else EST.items.push({pid:p.id,name:p.name,sku:p.sku,qty:1,price:Number(p.price)||0,cost:Number(p.cost)||0});
   ge('est-add').value='';estRenderItems();ge('est-add').focus();
 }
@@ -10541,7 +10681,7 @@ function renderEstate(){
   if(EST.tab==='list'){estFillCustSelect(ge('est-f-cust'),'All estates');estRenderList();return;}
   estFillCustSelect(ge('est-cust'));
   if(!ge('est-date').value)ge('est-date').value=crToday();
-  ge('est-parts').innerHTML=DB.parts.filter(function(p){return p.qty>0;}).slice(0,4000).map(function(p){return '<option value="'+upEsc(p.name+' ('+p.sku+')')+'">';}).join('');
+  ge('est-parts').innerHTML=DB.parts.filter(function(p){return zsAllowed()||p.qty>0;}).slice(0,4000).map(function(p){return '<option value="'+upEsc(p.name+' ('+p.sku+')')+'">';}).join('');
   estCustChanged();estRenderItems();
 }
 function estReset(){
@@ -10554,7 +10694,7 @@ function estIssue(doPrint){
   if(!EST.items.length){toast('Add at least one item','err');return;}
   for(var k=0;k<EST.items.length;k++){var it=EST.items[k],p=estPart(it.pid);
     if(!p){toast(it.name+' is no longer in inventory','err');return;}
-    if(!(it.qty>=1)||it.qty>p.qty){toast(it.name+': only '+p.qty+' in stock','err');return;}
+    if(!(it.qty>=1)||(!zsAllowed()&&it.qty>p.qty)){toast(it.name+': only '+p.qty+' in stock','err');return;}
     if(!isValidPrice(it.price)){toast(it.name+': invalid price','err');return;}}
   var t=estCalc(),date=ge('est-date').value||crToday(),issueNo=estNextNo();
   var bal=Number(c.balance)||0,lim=Number(c.credit)||0,warn=(lim&&bal+t.tot>lim)?'<br><span style="color:#ff5a5a">&#9888; This takes '+upEsc(dbtName(c))+' over its credit limit ('+fmt(lim)+').</span>':'';
