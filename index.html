@@ -659,6 +659,7 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
     <div class="fg"><label>Category</label><select id="f-cat"><option>Air Filter</option><option>Brake Pad</option><option>Brake Shoe</option><option>Brake Washer</option><option>C.V.Joint</option><option>Clutch Cover</option><option>Clutch Plate</option><option>Fuel Filter</option><option>Oil Filter</option><option>Suspension Parts</option><option>Timing Belt Sun</option><option>Water Pump</option><option>Other</option></select></div>
     <div class="fg"><label>Stock Qty</label><input id="f-qty" type="number" min="0" placeholder="0"></div>
     <div class="fg"><label>Reorder Point</label><input id="f-reorder" type="number" min="0" placeholder="1"></div>
+    <div class="fg full"><label>Sold at 0 stock (taken off the next stock added)</label><input id="f-zsowed" type="number" min="0" step="1" placeholder="0"></div>
     <div class="fg"><label>Cost Price</label><input id="f-cost" type="number" step="0.01" placeholder="0.00"></div>
     <div class="fg"><label>Sell Price</label><input id="f-price" type="number" step="0.01" placeholder="0.00"></div>
     <div class="fg"><label>Supplier</label><select id="f-sup"></select></div>
@@ -1035,7 +1036,7 @@ var SUPPLIERS_DATA=[{"id":"SUP1","name":"AutoSupply Co","contact":"","phone":"",
 function persistLocal(){
   try{localStorage.setItem('neme_v1',JSON.stringify({parts:DB.parts,customers:DB.customers,sales:DB.sales,pos:DB.pos,purchaseOrders:DB.purchaseOrders,invoices:DB.invoices,suppliers:DB.suppliers,billSeq:DB.billSeq||0,priceList:DB.priceList||[],settings:DB.settings||{},auditLog:DB.auditLog||[],invoiceHistory:DB.invoiceHistory||[],archivedProducts:DB.archivedProducts||[],customerStats:DB.customerStats||{},priceHistory:DB.priceHistory||[],returns:DB.returns||[],staffUsers:DB.staffUsers||[],payables:DB.payables||[],dueSettlements:DB.dueSettlements||[],quotes:DB.quotes||[],quotes:DB.quotes||[]}));}catch(e){console.error('Save error:',e);}
 }
-function saveDB(){try{localStorage.setItem('neme_v1',JSON.stringify({parts:DB.parts,customers:DB.customers,sales:DB.sales,pos:DB.pos,purchaseOrders:DB.purchaseOrders,invoices:DB.invoices,suppliers:DB.suppliers,billSeq:DB.billSeq||0,priceList:DB.priceList||[],settings:DB.settings||{},auditLog:DB.auditLog||[],invoiceHistory:DB.invoiceHistory||[],archivedProducts:DB.archivedProducts||[],customerStats:DB.customerStats||{},priceHistory:DB.priceHistory||[],returns:DB.returns||[],staffUsers:DB.staffUsers||[],payables:DB.payables||[],dueSettlements:DB.dueSettlements||[],quotes:DB.quotes||[]}));}catch(e){console.error('Save error:',e);}
+function saveDB(){try{if(typeof zsReconcile==='function')zsReconcile();}catch(e){}try{localStorage.setItem('neme_v1',JSON.stringify({parts:DB.parts,customers:DB.customers,sales:DB.sales,pos:DB.pos,purchaseOrders:DB.purchaseOrders,invoices:DB.invoices,suppliers:DB.suppliers,billSeq:DB.billSeq||0,priceList:DB.priceList||[],settings:DB.settings||{},auditLog:DB.auditLog||[],invoiceHistory:DB.invoiceHistory||[],archivedProducts:DB.archivedProducts||[],customerStats:DB.customerStats||{},priceHistory:DB.priceHistory||[],returns:DB.returns||[],staffUsers:DB.staffUsers||[],payables:DB.payables||[],dueSettlements:DB.dueSettlements||[],quotes:DB.quotes||[]}));}catch(e){console.error('Save error:',e);}
   try{if(window.fbSync&&fbSync.ready)fbSync.schedulePush();}catch(e){}}
 
 // ===== BILL LOOKUP TAB =====
@@ -2688,6 +2689,7 @@ function renderProds(){
   data.forEach(function(p){
     var s=p.qty===0?'out':p.qty<=p.reorder?'low':'ok';
     var st=p.qty===0?'Out of stock':p.qty<=p.reorder?'Low: '+p.qty:p.qty+' in stock';
+    if(zsOwedOf(p))st+=' · '+zsOwedOf(p)+' sold at 0';
     h+='<div class="pcard'+(p.qty===0?' oos'+(zsOn?' zs-ok':''):'')+'" data-pid="'+p.id+'" style="cursor:'+( p.qty===0&&!zsOn?'default':'pointer')+';user-select:none">'
       +'<div class="pcard-sku">'+p.sku+'</div>'
       +'<div class="pcard-name">'+p.name+'</div>'
@@ -2715,6 +2717,29 @@ function renderProds(){
 // While stock is still being entered, parts showing 0 stock can still be billed.
 // ON unless the owner switches it off; stock never goes below 0 after a sale.
 function zsAllowed(){return !(DB&&DB.settings&&DB.settings.allowZeroStockBill===false);}
+// Units sold while the part showed 0 stock are kept in p.zsOwed. When stock is
+// added later (invoice scan, manual edit, import, returns...), that count is
+// taken off first: sold 2 at zero, then add 5 -> stock shows 3.
+function zsOwedOf(p){return Math.max(0,Math.round(Number(p&&p.zsOwed)||0));}
+function zsTakeStock(p,n){
+  n=Number(n)||0;var have=Math.max(0,Number(p.qty)||0),short=Math.max(0,n-have);
+  p.qty=Math.max(0,have-n);
+  if(short>0)p.zsOwed=zsOwedOf(p)+short;
+  return short;
+}
+function zsSettle(p){
+  if(!p)return 0;
+  var o=zsOwedOf(p);if(!o){if(p.zsOwed!=null&&p.zsOwed!==0)delete p.zsOwed;return 0;}
+  var q=Number(p.qty)||0;if(q<=0)return 0;
+  var take=Math.min(q,o);p.qty=q-take;o-=take;
+  if(o>0)p.zsOwed=o;else delete p.zsOwed;
+  return take;
+}
+function zsReconcile(){
+  var changed=0;
+  (DB&&DB.parts||[]).forEach(function(p){if(zsSettle(p))changed++;});
+  return changed;
+}
 function zsStockOf(pid){var p=(DB.parts||[]).find(function(x){return x.id===pid;});return p?(Number(p.qty)||0):null;}
 function zsSyncBar(){
   var bar=ge('zs-bar'),tg=ge('zs-toggle'),nt=ge('zs-note');if(!bar||!tg)return;
@@ -3042,7 +3067,7 @@ function completeSale(doPrint){
       function(){
         try {
           if(isVatBill) billNo=getNextVatNo();
-          cart.forEach(function(item){var p=DB.parts.find(function(x){return x.id===item.pid;});if(p)p.qty=Math.max(0,p.qty-item.qty);});
+          cart.forEach(function(item){var p=DB.parts.find(function(x){return x.id===item.pid;});if(p)zsTakeStock(p,item.qty);});
           var sale={id:'SA'+Date.now(),billNo:billNo,date:new Date().toISOString(),customer:cn,custId:cid,
             items:cart.map(function(i){return{pid:i.pid,name:i.name,qty:i.qty,price:i.price,cost:i.cost};}),
             sub:t.sub,tax:t.tax,disc:t.disc,da:t.da,total:t.tot,pay:ge('co-method').value,note:ge('co-note').value,printed:!!doPrint,vehicle:vehSel().label,vehId:vehSel().id,poRef:(ge('co-poref')?ge('co-poref').value.trim():''),due:(ge('co-method').value==='Credit (Account)'?crAddDays(crToday(),(function(){var cc=dbtCust(cid);return cc&&cc.terms!=null?cc.terms:30;})()):''),processedBy:window._currentUser?window._currentUser.displayName:'Unknown'};
@@ -3294,7 +3319,7 @@ function renderInv(){
     h+='<tr><td class="mono">'+p.sku+'</td>'
       +'<td><div style="font-weight:600">'+p.name+'</div><div class="muted">'+(p.desc?p.desc+(p.location?' • '+p.location:''):(p.location||''))+(soldMap&&st==='sold'?' <span style="color:var(--yel);font-weight:600">🕒 '+soldAgoStr(soldMap[String(p.id)])+'</span>':'')+(st==='dead'?' <span style="color:#D64545;font-weight:600">📉 '+(soldMap[String(p.id)]?soldAgoStr(soldMap[String(p.id)]):'never sold')+'</span>':'')+'</div></td>'
       +'<td>'+p.category+'</td>'
-      +'<td><span class="pill p'+s+'">'+sl[s]+' ('+p.qty+')</span></td>'
+      +'<td><span class="pill p'+s+'">'+sl[s]+' ('+p.qty+')</span>'+(zsOwedOf(p)?'<div style="font-size:10px;color:#b8860b;font-weight:700;margin-top:2px" title="Sold while stock showed 0. Taken off the next stock that comes in.">&#9888; '+zsOwedOf(p)+' sold at 0 stock</div>':'')+'</td>'
       +'<td class="mono">'+p.reorder+'</td>'
       +'<td class="price">'+fmt(p.cost)+'</td>'
       +'<td class="price">'+fmt(p.price)+'</td>'
@@ -3314,7 +3339,7 @@ function openPartModal(idx){
   ge('f-sup').innerHTML='<option value="">- None -</option>'+DB.suppliers.map(function(s){return '<option value="'+s.id+'">'+s.name+'</option>';}).join('');
   if(idx===-1){
     ge('part-title').textContent='Add Part';
-    ['f-name','f-sku','f-bc','f-qty','f-reorder','f-cost','f-price','f-loc','f-desc'].forEach(function(id){ge(id).value='';});
+    ['f-name','f-sku','f-bc','f-qty','f-reorder','f-cost','f-price','f-loc','f-desc','f-zsowed'].forEach(function(id){ge(id).value='';});
     ge('f-cat').selectedIndex=0;ge('f-sup').value='';
   }else{
     var p=DB.parts[idx];ge('part-title').textContent='Edit Part';
@@ -3322,6 +3347,7 @@ function openPartModal(idx){
     ge('f-cat').value=p.category;ge('f-qty').value=p.qty;ge('f-reorder').value=p.reorder;
     ge('f-cost').value=p.cost;ge('f-price').value=p.price;ge('f-sup').value=p.supplier||'';
     ge('f-loc').value=p.location||'';ge('f-desc').value=p.desc||p.group||'';
+    ge('f-zsowed').value=zsOwedOf(p)||'';
   }
   openOv('part-ov');
 }
@@ -3332,12 +3358,17 @@ function savePart(){
   var p={id:editPart===-1?'P'+Date.now():DB.parts[editPart].id,sku:sk,name:nm,
     category:ge('f-cat').value,qty:parseInt(ge('f-qty').value)||0,reorder:parseInt(ge('f-reorder').value)||1,
     cost:parseFloat(ge('f-cost').value)||0,price:parseFloat(ge('f-price').value)||0,
-    supplier:ge('f-sup').value,location:ge('f-loc').value.trim(),barcode:bc,group:'',desc:ge('f-desc').value.trim()};
+    supplier:ge('f-sup').value,location:ge('f-loc').value.trim(),barcode:bc,group:'',desc:ge('f-desc').value.trim(),
+    zsOwed:Math.max(0,parseInt(ge('f-zsowed').value,10)||0)};
   if(editPart!==-1){var oldP=DB.parts[editPart];var ch={};if(oldP.price!==p.price)ch.price=oldP.price+' -> '+p.price;if(oldP.qty!==p.qty)ch.stock=oldP.qty+' -> '+p.qty;if(oldP.cost!==p.cost)ch.cost=oldP.cost+' -> '+p.cost;if(oldP.name!==p.name)ch.name=oldP.name+' -> '+p.name;
     p=Object.assign({},oldP,p);try{logAudit('part_edited',Object.assign({product:p.name,sku:p.sku},ch));}catch(e){}}
   else{try{logAudit('part_added',{product:p.name,sku:p.sku,stock:p.qty,price:p.price});}catch(e){}}
+  if(!p.zsOwed)delete p.zsOwed;
   if(editPart===-1)DB.parts.push(p);else DB.parts[editPart]=p;
-  saveDB();closeOv('part-ov');renderInv();toast(editPart===-1?'Part added!':'Part updated!','ok');
+  var zsBefore=zsOwedOf(p),zsQtyBefore=Number(p.qty)||0;
+  saveDB();closeOv('part-ov');renderInv();
+  var zsUsed=zsBefore-zsOwedOf(p);
+  toast((editPart===-1?'Part added!':'Part updated!')+(zsUsed>0?' '+zsUsed+' sold at 0 stock taken off — stock now '+p.qty:''),zsUsed>0?'warn':'ok');
 }
 function delPart(idx){if(!confirm('Delete "'+DB.parts[idx].name+'"?'))return;DB.parts.splice(idx,1);saveDB();renderInv();toast('Part deleted','ok');}
 
@@ -7224,7 +7255,8 @@ function finalizeInvoiceSave() {
           existingProduct.desc = item.desc;
         }
         itemsUpdated++;
-        invReport.push('🔄 UPDATED: ' + existingProduct.name + ' | stock ' + qtyBefore + ' → ' + existingProduct.qty + ' | cost ' + fmt(existingProduct.cost));
+        var zsTaken = 0; try { zsTaken = zsSettle(existingProduct); } catch(e) {}
+        invReport.push('🔄 UPDATED: ' + existingProduct.name + ' | stock ' + qtyBefore + ' → ' + existingProduct.qty + (zsTaken ? ' (' + zsTaken + ' sold at 0 stock taken off)' : '') + ' | cost ' + fmt(existingProduct.cost));
         console.log(`📦 Updated: ${existingProduct.name} (+${item.qty} units, Total: ${existingProduct.qty}, Sell: Rs. ${existingProduct.price})`);
       } else {
         // The matched product no longer exists (deleted/merged) - do NOT lose
@@ -8120,6 +8152,7 @@ function dedupeParts(){
       if((!winner.category||winner.category==='Other Parts'||winner.category==='Uncategorized') && loser.category) winner.category=loser.category;
       // keep the larger stock figure so units aren't lost when stock was split
       if((Number(loser.qty)||0)>(Number(winner.qty)||0)) winner.qty=Number(loser.qty)||0;
+      if(zsOwedOf(loser)>zsOwedOf(winner)) winner.zsOwed=zsOwedOf(loser);
     }
     keep.push(winner);
     removed+=g.length-1;
@@ -8141,6 +8174,7 @@ function dedupeParts(){
     var lp=longs[0];
     // combine stock, and fill any gaps in the kept product
     lp.qty=(Number(lp.qty)||0)+(Number(sp.qty)||0);
+    if(zsOwedOf(sp)) lp.zsOwed=zsOwedOf(lp)+zsOwedOf(sp);
     if((!lp.cost||lp.cost===0) && sp.cost>0) lp.cost=sp.cost;
     if((!lp.price||lp.price===0) && sp.price>0) lp.price=sp.price;
     if(!lp.barcode && sp.barcode) lp.barcode=sp.barcode;
@@ -10703,7 +10737,7 @@ function estIssue(doPrint){
     try{
       var billNo=getNextBillNo(),u=window._currentUser||{};
       var iso=(date===crToday())?new Date().toISOString():new Date(date+'T12:00:00').toISOString();
-      EST.items.forEach(function(i){var p=estPart(i.pid);if(p)p.qty=Math.max(0,p.qty-i.qty);});
+      EST.items.forEach(function(i){var p=estPart(i.pid);if(p)zsTakeStock(p,i.qty);});
       var sale={id:'SA'+Date.now(),billNo:billNo,kind:'estate',issueNo:issueNo,date:iso,customer:dbtName(c),custId:c.id,
         items:EST.items.map(function(i){return {pid:i.pid,name:i.name,sku:i.sku,qty:Number(i.qty),price:Number(i.price),cost:Number(i.cost)||0};}),
         sub:t.sub,tax:0,disc:t.disc,da:t.da,total:t.tot,pay:'Credit (Account)',note:ge('est-note').value.trim(),printed:!!doPrint,
