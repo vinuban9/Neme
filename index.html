@@ -5230,6 +5230,107 @@ function clearGeminiApiKey() {
   toast('Gemini key removed', 'ok');
 }
 
+// ===== Invoice scan safety check: part number vs description =====
+// Suppliers label their columns differently ("Item", "Item Code", "Part No",
+// "Item Description"...), so the AI sometimes puts the description in the
+// part-number field, or the code in the description. This puts them back.
+// Conservative: it only acts when the part-number field clearly is NOT a code.
+function invCodeTokenBad(t){
+  return /^(19|20)\d{2}$/.test(t)                       // a year
+    || /^[\d\.\/]+(CC|MM|CM|L|LTR|V|W|A|AH|KG|G|ML|PCS|NOS)$/i.test(t) // a size / unit (12V, 21/5W)
+    || /^\d+W-?\d+$/i.test(t)                           // oil grade 10W-30
+    || /^\d{1,2}[\-\/]\d{1,2}([\-\/]\d{2,4})?$/.test(t)   // date or fraction
+    || /^\d{1,3}$/.test(t);                             // a small number
+}
+// A whole value that is a part number / item code (no ordinary words)
+function invIsCode(s){
+  s=String(s||'').trim();
+  if(!s)return false;
+  if(/^[A-Z]{2,4}\s+\d{3,4}[A-Z]?(\/[A-Z0-9]+)?$/i.test(s))return true; // EXEDY "DHD 001U"
+  if(/\s/.test(s))return false;
+  if(s.length<3||s.length>24)return false;
+  if(!/\d/.test(s))return false;
+  if(!/^[A-Z0-9][A-Z0-9\-\/\.]*$/i.test(s))return false;
+  return !invCodeTokenBad(s);
+}
+// Find one clear part number inside a line of text. Returns the token or ''.
+function invFindCode(text){
+  var s=String(text||'').trim();
+  if(!s)return '';
+  var ex=/^(?:EXEDY\s+)?([A-Z]{2,4}\s+\d{3,4}[A-Z]?(?:\/[A-Z0-9]+)?)(?=\s|$)/i.exec(s); // EXEDY style "DHD 001U"
+  if(ex)return ex[1];
+  var toks=s.split(/\s+/).map(function(t){return t.replace(/^[,;:()\[\]]+|[,;:()\[\]]+$/g,'');});
+  // 1) First word looks like a code (e.g. "D2174M-01 TOYOTA VITZ")
+  var f=toks[0];
+  if(invIsCode(f)&&/[A-Z]/i.test(f)&&(f.indexOf('-')!==-1||f.indexOf('/')!==-1||f.length>=5))return f;
+  if(invIsCode(f)&&/^\d[\d\-\/]{4,}$/.test(f))return f;                // numeric code like 070-60244
+  // 2) Exactly one hyphenated/slashed code anywhere (e.g. "OIL FILTER 90915-YZZE1")
+  //    Plain words like KDH200 / NZE141 (chassis codes) are NOT taken.
+  var hy=toks.filter(function(t){return invIsCode(t)&&/[\-\/]/.test(t);});
+  if(hy.length===1)return hy[0];
+  return '';
+}
+// Words with no digits that are brand / origin tags (MK, MK-JA, EXEDY...)
+function invIsTag(s){
+  s=String(s||'').trim();
+  return !!s && !/\d/.test(s) && !/\s/.test(s) && s.length<=8;
+}
+// A supplier's OWN stock code, not the brand part number
+// (e.g. Samarasinghe Motor Stores "J-18740": one or two letters, dash, 5-6 digits)
+function invIsSupplierCode(s){
+  return /^[A-Z]{1,2}-\d{5,6}$/i.test(String(s||'').trim());
+}
+// Vehicle chassis / engine codes that must never be taken as a part number
+// (KUN25, KDH205, KUN25/26, NZE141, 1KD, 2TR, 5L-E, 1KD-FTV)
+function invIsVehicleCode(t){
+  return /^[A-Z]{2,4}\d{2,3}[A-Z]?(\/\d{1,3})*$/i.test(t)
+    || /^\d{1,2}[A-Z]{1,3}(-[A-Z]{1,4})?$/i.test(t);
+}
+// The brand's real part number written near the start of a description,
+// right after the brand and part type: "GSP C.V.JOINT TO-80 (29/30/72.5) VIGO..." -> "TO-80".
+// Only looks before the first bracket or comma (vehicle list / sizes come after).
+function invBrandPartNo(desc){
+  var head=String(desc||'').split(/[(,]/)[0];
+  var toks=head.trim().split(/\s+/).slice(0,5);
+  for(var i=0;i<toks.length;i++){
+    var t=toks[i].replace(/[.;:]+$/,'');
+    if(!invIsCode(t))continue;
+    if(invIsVehicleCode(t))continue;
+    if(!/[A-Z]/i.test(t)&&!/^\d{5,}$|^\d[\d\-]{5,}$/.test(t))continue; // sizes like 29/30/72.5
+    return t;
+  }
+  return '';
+}
+function invFixCodeDesc(name, desc){
+  var n=String(name==null?'':name).trim(), d=String(desc==null?'':desc).trim();
+  // Supplier stock code in the code column, brand part number in the description
+  // -> use the brand part number (the supplier's own code is not needed)
+  if(invIsSupplierCode(n)){
+    var bp=invBrandPartNo(d);
+    if(bp&&bp.toUpperCase()!==n.toUpperCase())return {name:bp, desc:d};
+  }
+  if(invIsCode(n))return {name:n, desc:d};               // already fine
+  // Description field holds just the code → swap them
+  if(invIsCode(d))return {name:d, desc:n};
+  // Code sitting inside one of the texts → pull it out
+  var src=null, code='';
+  code=invFindCode(n); if(code)src='n';
+  if(!code&&(!n||invIsTag(n))){ code=invFindCode(d); if(code)src='d'; }
+  if(code){
+    var from=(src==='n'?n:d), other=(src==='n'?d:n);
+    var i=from.indexOf(code);
+    var rest=(from.slice(0,i)+' '+from.slice(i+code.length)).replace(/\s+/g,' ').replace(/^[\s,;:\-]+|[\s,;:\-]+$/g,'');
+    // keep brand/origin tags (e.g. MK-JA) in the description
+    var bits=[rest,other].filter(function(x){return x;});
+    bits.sort(function(a,b){return (invIsTag(a)?1:0)-(invIsTag(b)?1:0);});
+    var nd=bits.join(' ');
+    return {name:code, desc:nd};
+  }
+  // No code anywhere: keep the line (don't drop it) with the text as the name
+  if(!n&&d)return {name:d, desc:''};
+  return {name:n, desc:d};
+}
+
 // Extract invoice data using the FREE Gemini Flash model.
 // Accepts images (compressed to JPEG) or PDFs (sent as-is). Returns POS-shaped data.
 async function extractInvoiceWithGemini(dataUrl, mediaType) {
@@ -5260,15 +5361,23 @@ Respond with ONLY a valid JSON object (no markdown, no backticks, no explanation
   "invoiceNo": "the invoice number",
   "date": "invoice date as written",
   "company": "supplier company name",
-  "items": [ { "name": "part number/code", "desc": "item description text", "qty": 1, "price": 9850, "discountPct": 0, "discountAmount": 0, "amount": 9850 } ],
+  "items": [ { "name": "part number / item code", "desc": "item description words", "qty": 1, "price": 9850, "discountPct": 0, "discountAmount": 0, "amount": 9850 } ],
   "discountPct": 0,
   "discountAmount": 0,
   "grandTotal": 0
 }
 Rules:
 - Extract EVERY line item in the items table.
-- name = the part number / item code column (read carefully).
-- desc = the item description/name column text (e.g. "OIL FILTER TOYOTA COROLLA", "BRAKE PAD FRONT"). If the invoice has no separate description column, use "".
+- name = the PART NUMBER / ITEM CODE of the line. desc = the DESCRIPTION words of the line.
+- Decide by what the text LOOKS LIKE, not by the column heading. Suppliers label columns differently ("Item", "Item Code", "Part No", "Code", "Item Description", "Description", "Particulars"). A column headed just "Item" holds whichever kind its content shows.
+  * A part number / code is a short token with digits, usually mixed with letters, hyphens, slashes or dots, and NO ordinary words. Examples: D-0037-01, 04465-0K240, ISC-524, F-193, SC40083R, 90915-YZZE1, DHD 001U, 6203-2RS.
+  * A description is words naming the part and/or the vehicle. Examples: "BRAKE PAD FRONT HILUX", "OIL FILTER TOYOTA COROLLA".
+- Copy the code EXACTLY as printed, keeping every hyphen, slash, dot and letter (D-0037-01 and D0037-01 are DIFFERENT parts).
+- If the code is written inside the description text and there is no separate code column, take the code out into name and leave the remaining words in desc.
+- Brand or origin words (MK, MK-JA, MK-IN, EXEDY, NSK, SEIKEN, TOYOTA etc.) are NEVER the part number. Vehicle chassis/engine codes (KDH200, NZE141, 1KD) and sizes (10W-30, 12V, 1500CC) inside a description are not the part number either.
+- If the invoice has a Brand / Origin column, add its value at the end of desc (e.g. "BRAKE PAD FRONT MK-JA").
+- SUPPLIER STOCK CODES: some suppliers (e.g. Samarasinghe Motor Stores) print their OWN stock code in the "Item Code" column (one letter, a dash and 5 digits, like J-18740) and the brand's REAL part number inside the description, right after the brand and part type. Example: Item Code "J-18740", description "GSP C.V.JOINT TO-80 (29/30/72.5) VIGO KUN25/26" -> name = "TO-80", desc = the full description text, and leave the supplier's stock code out. Only do this when the description clearly has such a part number; if the Item Code is itself the brand part number (e.g. D-0037-01, 04465-0K240), use it as name.
+- If a line has no code at all, put its description in name and use "" for desc.
 - qty = quantity as integer.
 - price = unit price as printed (the list/MRP price BEFORE any discount), number only (no commas, no currency symbols).
 - discountPct = the discount % shown on THAT line (e.g. "10%", "Disc 15"), else 0.
@@ -5404,9 +5513,13 @@ Rules:
           invoiceNo: String(parsed.invoiceNo || '').trim(),
           date: String(parsed.date || '').trim(),
           company: String(parsed.company || '').trim(),
-          items: (parsed.items || []).filter(function (it) { return it && it.name; }).map(function (it) {
-            return { name: String(it.name).trim().toUpperCase(), desc: String(it.desc || '').trim(), qty: parseInt(it.qty) || 1, price: invNum(it.price), discountPct: invNum(it.discountPct), discountAmount: invNum(it.discountAmount), amount: invNum(it.amount) };
-          }),
+          items: (parsed.items || []).map(function (it) {
+            if (!it) return null;
+            // Put the part number and description in the right fields if the AI mixed them up
+            const fx = invFixCodeDesc(it.name, it.desc);
+            if (!fx.name) return null;
+            return { name: fx.name.toUpperCase(), desc: fx.desc, qty: parseInt(it.qty) || 1, price: invNum(it.price), discountPct: invNum(it.discountPct), discountAmount: invNum(it.discountAmount), amount: invNum(it.amount) };
+          }).filter(Boolean),
           discountPct: invNum(parsed.discountPct), discountAmount: invNum(parsed.discountAmount), grandTotal: invNum(parsed.grandTotal)
         };
         invApplyDiscounts(result);
