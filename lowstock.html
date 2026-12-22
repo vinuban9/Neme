@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#14171b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Low Stock">
+<title>NEME Low Stock</title>
+<link rel="manifest" href="lowstock.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Rajdhani:wght@600;700&family=DM+Sans:wght@400;500;600&display=swap">
+<script>try{if(localStorage.getItem('neme_theme')==='light')document.documentElement.setAttribute('data-theme','light')}catch(e){}</script>
+<style>
+/* NEME Low Stock - a separate, read-only screen that lists parts at or below their reorder point.
+   Reads the same Firebase data as the POS (parts + recent sales). It never writes anything. */
+:root{--bg:#14171b;--sur:#1b1f24;--sur2:#232830;--brd:#33393f;--ink:#eceff3;--mut:#8b93a0;--acc:#ff5a36;--grn:#33d690;--yel:#ffc145;color-scheme:dark}
+[data-theme="light"]{--bg:#edeff2;--sur:#fff;--sur2:#e4e7eb;--brd:#d3d7dc;--ink:#171a1e;--mut:#6b7280;--acc:#e8451f;--grn:#16915a;--yel:#a86a00;color-scheme:light}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 'DM Sans',system-ui,sans-serif;overflow-x:clip;
+  padding:env(safe-area-inset-top,0) env(safe-area-inset-right,0) env(safe-area-inset-bottom,0) env(safe-area-inset-left,0)}
+.ph{max-width:560px;margin:0 auto;min-height:100vh;display:flex;flex-direction:column}
+header{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px 10px;border-bottom:1px solid var(--brd)}
+h1{font:700 22px/1.05 Rajdhani,'Arial Narrow',sans-serif;margin:0}h1 b{color:var(--acc)}
+.hd{display:flex;gap:8px;align-items:center}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;padding:3px 10px;border:1px solid var(--brd);border-radius:99px;color:var(--mut);white-space:nowrap;text-decoration:none}
+.pill i{width:7px;height:7px;border-radius:50%;background:var(--mut)}
+.pill.live i{background:var(--grn);box-shadow:0 0 8px var(--grn)}.pill.err i{background:var(--acc)}.pill.wait i{background:var(--yel)}
+.hero{padding:18px 16px 14px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:16px;align-items:center}
+.gauge{width:112px;height:112px;position:relative}
+.gauge svg{width:100%;height:100%;transform:rotate(135deg)}
+.gauge .n{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.gauge .n b{font:700 40px/1 Rajdhani,sans-serif}.gauge .n span{font-size:12px;color:var(--mut)}
+.split{display:grid;gap:8px}
+.split div{background:var(--sur);border:1px solid var(--brd);border-radius:12px;padding:8px 12px;display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.split b{font:700 26px/1 Rajdhani,sans-serif}.split .o b{color:var(--acc)}.split .l b{color:var(--yel)}
+.split span{font-size:13px;color:var(--mut)}
+.bar{display:flex;flex-wrap:wrap;gap:8px;padding:0 16px 10px;align-items:center}
+.chip{font:600 14px Rajdhani,sans-serif;letter-spacing:.02em;min-height:38px;padding:0 14px;border-radius:99px;border:1px solid var(--brd);background:var(--sur);color:var(--ink);cursor:pointer}
+.chip[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+#q{flex:1 1 140px;min-height:38px;font:16px 'DM Sans',sans-serif;color:var(--ink);background:var(--sur);border:1px solid var(--brd);border-radius:99px;padding:0 14px}
+.sw{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 16px 12px;padding:10px 12px;background:var(--sur);border:1px solid var(--brd);border-radius:12px;font-size:14px;cursor:pointer}
+.sw input{appearance:none;-webkit-appearance:none;width:44px;height:26px;border-radius:99px;background:var(--sur2);border:1px solid var(--brd);position:relative;flex:none;cursor:pointer;margin:0}
+.sw input::after{content:"";position:absolute;top:2px;left:2px;width:20px;height:20px;border-radius:50%;background:var(--mut);transition:left .15s}
+.sw input:checked{background:var(--grn);border-color:var(--grn)}.sw input:checked::after{left:20px;background:#fff}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+ul{list-style:none;margin:0;padding:0 16px;display:grid;gap:8px}
+li>button{all:unset;box-sizing:border-box;width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:4px 12px;padding:12px;background:var(--sur);border:1px solid var(--brd);border-radius:12px;cursor:pointer}
+li>button:focus-visible{outline:2px solid var(--acc)}
+.pn{font:500 15px 'DM Mono',monospace;overflow-wrap:anywhere}
+.nm{grid-column:1;font-size:13px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.qt{grid-row:1/3;grid-column:2;text-align:right;align-self:center}
+.qt b{font:700 24px/1 Rajdhani,sans-serif}.qt small{font-size:13px;color:var(--mut)}
+.qt em{display:block;font-style:normal;font-size:12px;margin-top:2px}
+.out .qt b,.out .qt em{color:var(--acc)}.low .qt b,.low .qt em{color:var(--yel)}
+.track{grid-column:1/3;height:6px;border-radius:9px;background:var(--sur2);overflow:hidden;margin-top:4px}
+.track i{display:block;height:100%;border-radius:9px}
+.out .track i{background:var(--acc);opacity:.35}.low .track i{background:var(--yel)}
+.meta{grid-column:1/3;display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut)}
+.det{grid-column:1/3;display:none;margin-top:6px;padding-top:8px;border-top:1px dashed var(--brd);font-size:13px}
+.det dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;margin:0}.det dt{color:var(--mut)}.det dd{margin:0;overflow-wrap:anywhere}
+.open .det{display:block}
+.empty{padding:28px 16px;text-align:center;color:var(--mut)}
+.more{margin:10px 16px 0;width:calc(100% - 32px)}
+.foot{padding:14px 16px 24px;font-size:12px;color:var(--mut);display:grid;gap:4px}
+.panel{margin:20px 16px;padding:16px;background:var(--sur);border:1px solid var(--brd);border-radius:14px;display:grid;gap:10px}
+.panel h2{font:700 20px Rajdhani,sans-serif;margin:0}
+.panel p{margin:0;color:var(--mut);font-size:14px}
+.panel label{display:grid;gap:4px;font-size:13px;color:var(--mut)}
+.panel input{min-height:44px;font:16px 'DM Sans',sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--brd);border-radius:10px;padding:0 12px}
+.btn{min-height:44px;border:0;border-radius:10px;background:var(--acc);color:#fff;font:700 16px Rajdhani,sans-serif;letter-spacing:.03em;cursor:pointer}
+.btn.ghost{background:var(--sur);color:var(--ink);border:1px solid var(--brd)}
+#err{color:var(--acc);font-size:13px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="ph">
+<header>
+  <h1><b>NEME</b> Low stock</h1>
+  <div class="hd"><a class="pill" href="./">POS</a><span class="pill wait" id="mode"><i></i>Loading</span></div>
+</header>
+<main id="main"><div class="empty">Loading your stock…</div></main>
+</div>
+<script>
+{
+const FB_DEFAULT={apiKey:"AIzaSyCrQ4hzFEdBlQmLEd6FqsOZ062JYid4YKk",authDomain:"neme-pos.firebaseapp.com",projectId:"neme-pos",
+  storageBucket:"neme-pos.firebasestorage.app",messagingSenderId:"765233263159",appId:"1:765233263159:web:335a5bbd5a1eaa31bec5b2"};
+const SALES_DAYS=120;   // sales history loaded, enough for "sold in the last 90 days" and "last sold"
+const SOLD_DAYS=90;
+const PAGE=150;
+
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const num=v=>{const n=parseFloat(String(v??'').replace(/,/g,''));return isFinite(n)?n:0};
+const localDay=d=>{const x=new Date(d);return isNaN(x)?'':x.toLocaleDateString('en-CA')};
+const today=()=>new Date().toLocaleDateString('en-CA');
+const daysBetween=(a,b)=>Math.round((new Date(b+'T00:00:00')-new Date(a+'T00:00:00'))/864e5);
+const nice=d=>d?new Date(d+'T00:00:00').toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'';
+const lsGet=(k,d)=>{try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}};
+const lsSet=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}};
+function fbConfig(){try{const r=localStorage.getItem('neme_fb_config');if(r)return JSON.parse(r)}catch(e){}return FB_DEFAULT}
+function loadScript(src){return new Promise((ok,no)=>{const s=document.createElement('script');s.src=src;s.onload=ok;s.onerror=no;document.head.appendChild(s)})}
+function setMode(txt,cls){const m=$('#mode');m.className='pill '+(cls||'');m.innerHTML='<i></i>'+esc(txt)}
+
+// Same rule as the Command Center: stock at or below the reorder point (5 when none is set); 0 or less is out.
+const reorderOf=p=>p.reorder==null||p.reorder===''?5:num(p.reorder);
+const status=p=>{const q=num(p.qty),r=reorderOf(p);return q<=0?'out':q<=r?'low':'ok'};
+
+const S={parts:[],sales:[],suppliers:[],loaded:{},at:null,user:null};
+const ui={f:lsGet('neme_ls_filter','all'),sold:lsGet('neme_ls_sold',true),q:'',show:PAGE,open:{}};
+
+async function init(){
+  try{
+    const base='https://www.gstatic.com/firebasejs/10.14.1/';
+    await loadScript(base+'firebase-app-compat.js');
+    await loadScript(base+'firebase-auth-compat.js');
+    await loadScript(base+'firebase-firestore-compat.js');
+  }catch(e){setMode('Offline','err');$('#main').innerHTML='<div class="empty">Could not load Firebase. Check your internet connection and reload.</div>';return}
+  try{firebase.initializeApp(fbConfig())}catch(e){}
+  const auth=firebase.auth(),db=firebase.firestore();
+  try{db.enablePersistence({synchronizeTabs:true}).catch(()=>{})}catch(e){}
+  auth.onAuthStateChanged(u=>{S.user=u;if(u)start(db);else signIn(auth)});
+}
+
+function signIn(auth){
+  setMode('Sign in','wait');
+  $('#main').innerHTML=`<form class="panel" id="si"><h2>Sign in</h2>
+   <p>Use the same Cloud Sync email and password as the POS. If you're already signed in to the POS in this browser, this happens by itself.</p>
+   <label>Email<input id="em" type="email" autocomplete="username" required></label>
+   <label>Password<input id="pw" type="password" autocomplete="current-password" required></label>
+   <div id="err"></div><button class="btn" type="submit">Sign in</button></form>`;
+  $('#si').addEventListener('submit',e=>{e.preventDefault();$('#err').textContent='';
+    auth.signInWithEmailAndPassword($('#em').value.trim(),$('#pw').value).catch(err=>$('#err').textContent=err.message)});
+}
+
+let started=false;
+function start(db){
+  if(started)return;started=true;
+  setMode('Loading','wait');
+  $('#main').innerHTML='<div class="empty">Loading your stock…</div>';
+  const cutoff=new Date(Date.now()-SALES_DAYS*864e5).toISOString();
+  const qs={parts:db.collection('parts'),suppliers:db.collection('suppliers'),sales:db.collection('sales').where('date','>=',cutoff)};
+  Object.entries(qs).forEach(([k,q])=>q.onSnapshot(s=>{
+      S[k]=s.docs.map(d=>({id:d.id,...d.data()}));S.loaded[k]=1;S.at=new Date();
+      if(S.loaded.parts&&S.loaded.sales){setMode(s.metadata&&s.metadata.fromCache?'Saved copy':'Live',s.metadata&&s.metadata.fromCache?'wait':'live');draw()}
+    },e=>{console.error(k,e);setMode('Read error','err');
+      if(!S.loaded.parts)$('#main').innerHTML='<div class="empty">Could not read your POS data. '+esc(e&&e.code==='permission-denied'?'Firebase rules are blocking this account.':'Check your connection and reload.')+'</div>'}));
+}
+
+function derive(){
+  const t=today(),sold={},last={};
+  S.sales.forEach(s=>{const d=localDay(s.date);if(!d)return;const age=daysBetween(d,t);
+    (s.items||[]).forEach(i=>{const pid=String(i.pid);
+      if(age<SOLD_DAYS)sold[pid]=(sold[pid]||0)+num(i.qty);
+      if(!last[pid]||last[pid]<d)last[pid]=d})});
+  const sup={};S.suppliers.forEach(x=>sup[String(x.id)]=x.name||'');
+  return {sold,last,sup,t};
+}
+
+function gauge(o,l){
+  const C=2*Math.PI*50,arc=C*.75,t=o+l||1,a=arc*o/t,b=arc*l/t;
+  return `<svg viewBox="0 0 120 120"><circle cx="60" cy="60" r="50" fill="none" stroke="var(--sur2)" stroke-width="11" stroke-dasharray="${arc} ${C}" stroke-linecap="round"/>`+
+   (o?`<circle cx="60" cy="60" r="50" fill="none" stroke="var(--acc)" stroke-width="11" stroke-dasharray="${a} ${C}"/>`:'')+
+   (l?`<circle cx="60" cy="60" r="50" fill="none" stroke="var(--yel)" stroke-width="11" stroke-dasharray="${b} ${C}" stroke-dashoffset="${-a}"/>`:'')+'</svg>';
+}
+
+function shell(){
+  $('#main').innerHTML=`<section class="hero"><div class="gauge" aria-hidden="true"><span id="g"></span><div class="n"><b id="tot">0</b><span>to reorder</span></div></div>
+   <div class="split"><div class="o"><span>Out of stock</span><b id="nOut">0</b></div><div class="l"><span>Running low</span><b id="nLow">0</b></div></div></section>
+   <div class="bar" role="group" aria-label="Filter">
+    <button class="chip" data-f="all">All</button><button class="chip" data-f="out">Out</button><button class="chip" data-f="low">Low</button>
+    <input id="q" type="search" placeholder="Search part no or name" aria-label="Search" autocomplete="off"></div>
+   <label class="sw" for="sold"><span>Only parts sold in the last ${SOLD_DAYS} days</span><input type="checkbox" id="sold"></label>
+   <ul id="list"></ul><div id="moreBox"></div>
+   <div class="foot"><span id="hid"></span><span>Worst first: out of stock, then lowest stock against reorder point. Tap a part for details. Change reorder points in the POS.</span><span id="upd"></span></div>`;
+  $('#sold').checked=ui.sold;
+  document.querySelectorAll('.chip').forEach(c=>c.addEventListener('click',()=>{ui.f=c.dataset.f;lsSet('neme_ls_filter',ui.f);ui.show=PAGE;draw()}));
+  $('#sold').addEventListener('change',()=>{ui.sold=$('#sold').checked;lsSet('neme_ls_sold',ui.sold);ui.show=PAGE;draw()});
+  $('#q').addEventListener('input',()=>{ui.q=$('#q').value.trim().toLowerCase();ui.show=PAGE;draw()});
+  $('#list').addEventListener('click',e=>{const b=e.target.closest('li>button');if(!b)return;const id=b.dataset.id;ui.open[id]=!ui.open[id];
+    b.classList.toggle('open',!!ui.open[id]);b.setAttribute('aria-expanded',!!ui.open[id])});
+  $('#moreBox').addEventListener('click',e=>{if(e.target.closest('.more')){ui.show+=PAGE;draw()}});
+}
+
+function draw(){
+  if(!$('#list'))shell();
+  const {sold,last,sup,t}=derive();
+  const parts=S.parts.filter(p=>!p.archived);
+  const atOrBelow=parts.filter(p=>status(p)!=='ok');
+  // Out-of-stock parts with no sale in the loaded history are mostly parts never stocked: always hidden.
+  const never=atOrBelow.filter(p=>status(p)==='out'&&!last[String(p.id)]);
+  let base=atOrBelow.filter(p=>!(status(p)==='out'&&!last[String(p.id)]));
+  const noRecent=base.filter(p=>!sold[String(p.id)]).length;
+  if(ui.sold)base=base.filter(p=>sold[String(p.id)]>0);
+  const o=base.filter(p=>status(p)==='out').length,l=base.length-o;
+  $('#g').innerHTML=gauge(o,l);$('#tot').textContent=base.length;$('#nOut').textContent=o;$('#nLow').textContent=l;
+  document.querySelectorAll('.chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.f===ui.f));
+  const ratio=p=>Math.max(0,num(p.qty))/(reorderOf(p)||1);
+  let rows=base.filter(p=>ui.f==='all'||status(p)===ui.f);
+  if(ui.q)rows=rows.filter(p=>[p.sku,p.name,p.desc,p.group,p.category,p.barcode].some(v=>String(v||'').toLowerCase().includes(ui.q)));
+  rows.sort((a,b)=>ratio(a)-ratio(b)||(sold[String(b.id)]||0)-(sold[String(a.id)]||0)||String(a.sku||a.name).localeCompare(String(b.sku||b.name)));
+  const shown=rows.slice(0,ui.show);
+  $('#list').innerHTML=shown.length?shown.map(p=>{
+    const id=String(p.id),s=status(p),q=num(p.qty),r=reorderOf(p),pc=s==='out'?100:Math.max(4,Math.round(q/(r||1)*100));
+    const sn=sold[id]||0,ls=last[id],nm=p.name&&p.name!==p.sku?p.name:(p.desc||p.group||p.category||'');
+    const op=!!ui.open[id];
+    return `<li><button class="${s}${op?' open':''}" data-id="${esc(id)}" aria-expanded="${op}">
+     <span class="pn">${esc(p.sku||p.name||id)}</span>
+     <span class="qt"><b>${esc(q)}</b><small> / ${esc(r)}</small><em>${s==='out'?'Out':'Low'}</em></span>
+     <span class="nm">${esc(nm)}</span>
+     <span class="track"><i style="width:${pc}%"></i></span>
+     <span class="meta">${p.location?`<span>Shelf ${esc(p.location)}</span>`:''}<span>${sn?esc(sn)+' sold in '+SOLD_DAYS+' days':'No sales in '+SOLD_DAYS+' days'}</span></span>
+     <span class="det"><dl>${p.category?`<dt>Category</dt><dd>${esc(p.category)}</dd>`:''}
+      <dt>Last sold</dt><dd>${ls?esc(nice(ls))+' ('+esc(daysBetween(ls,t))+' days ago)':'Not in the last '+SALES_DAYS+' days'}</dd>
+      ${p.supplier&&sup[String(p.supplier)]?`<dt>Supplier</dt><dd>${esc(sup[String(p.supplier)])}</dd>`:''}
+      <dt>To get above reorder</dt><dd>Order at least ${esc(Math.max(1,r-Math.max(0,q)+1))}</dd></dl></span></button></li>`}).join('')
+    :`<li class="empty">${ui.q?'No matching parts.':'Nothing here. Stock looks fine.'}</li>`;
+  $('#moreBox').innerHTML=rows.length>shown.length?`<button class="btn ghost more">Show ${Math.min(PAGE,rows.length-shown.length)} more of ${rows.length-shown.length}</button>`:'';
+  const pl=(n,w)=>n.toLocaleString('en-US')+' '+w+(n===1?'':'s');
+  $('#hid').textContent='Hidden: '+pl(never.length,'out-of-stock part')+' with no sales in the last '+SALES_DAYS+' days (mostly never stocked)'
+    +(ui.sold&&noRecent?', and '+pl(noRecent,'low part')+' with no sales in '+SOLD_DAYS+' days':'')+'.';
+  $('#upd').textContent=S.at?'Updated '+S.at.toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'';
+}
+
+if('serviceWorker' in navigator){try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}}
+init();
+}
+</script>
+</body>
+</html>

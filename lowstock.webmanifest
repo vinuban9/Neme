@@ -1,0 +1,17 @@
+{
+  "name": "NEME Low Stock",
+  "short_name": "Low Stock",
+  "description": "Parts at or below their reorder point, live from NEME POS.",
+  "id": "./lowstock.html",
+  "start_url": "./lowstock.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#14171b",
+  "theme_color": "#14171b",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
