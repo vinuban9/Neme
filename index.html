@@ -4339,7 +4339,7 @@ function renderStaffManageList(){
       +'<div class="muted" style="font-size:11px">@'+u.username+' · '+(u.role==='owner'?'Owner':'Staff')+'</div></div>'
       +'<button class="btn bs bsm" onclick="resetStaffUserPassword(\''+u.id+'\')">🔑 Reset Password</button>'
       +(u.id!==window._currentUser.id?'<button class="btn bs bsm" onclick="toggleStaffUserActive(\''+u.id+'\')">'+(u.active===false?'✅ Enable':'🚫 Disable')+'</button>':'')
-      +(u.role!=='owner'&&u.id!==window._currentUser.id?'<button class="btn bs bsm" style="color:var(--acc)" onclick="deleteStaffUser(\''+u.id+'\')">🗑️ Delete</button>':'')
+      +(u.id!==window._currentUser.id?'<button class="btn bs bsm" style="color:var(--acc)" onclick="deleteStaffUser(\''+u.id+'\')">🗑️ Delete</button>':'')
       +'</div>';
   }).join('');
   box.innerHTML=rows+'<div style="margin-top:12px;padding-top:12px;border-top:1px solid var(--brd)">'
@@ -4386,8 +4386,9 @@ function toggleStaffUserActive(id){
   renderStaffManageList();
 }
 
-// Delete a staff login (owner only). Owner accounts and the signed-in account
-// can never be deleted. Removing the record syncs like any other delete (the
+// Delete a login (owner only). Other owner accounts can be deleted too (e.g. an
+// extra owner made by "create owner" on a new device before sync loaded), but
+// never the signed-in account, and never the last active owner. Removing the record syncs like any other delete (the
 // cloud sync records a tombstone so no device brings it back). Past sales,
 // bills and the activity log keep the name as written - nothing else changes.
 function deleteStaffUser(id){
@@ -4395,19 +4396,22 @@ function deleteStaffUser(id){
   if(!me||me.role!=='owner'){ toast('Only an Owner account can delete staff logins','err'); return; }
   var u=(DB.staffUsers||[]).find(function(x){return x.id===id;});
   if(!u) return;
-  if(u.role==='owner'){ toast('Owner accounts cannot be deleted','err'); return; }
   if(u.id===me.id){ toast('You cannot delete the account you are signed in with','err'); return; }
   var nm=String(u.displayName||u.username).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});
   var un=String(u.username).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});
-  showConfirm('Delete staff account?',
-    'Delete the login for <strong>'+nm+'</strong> (@'+un+')? They will not be able to sign in again, and if they are signed in on another device they will be signed out. Past bills and sales are kept. This cannot be undone.',
+  var isOwn=u.role==='owner';
+  var ownersLeft=(DB.staffUsers||[]).filter(function(x){return x.id!==id&&x.role==='owner'&&x.active!==false;}).length;
+  if(isOwn&&ownersLeft<1){ toast('At least one active owner account must stay','err'); return; }
+  showConfirm(isOwn?'Delete owner account?':'Delete staff account?',
+    (isOwn?'<span style="color:var(--acc)">⚠️ This is an <strong>Owner</strong> account.</span><br><br>':'')+'Delete the login for <strong>'+nm+'</strong> (@'+un+')? They will not be able to sign in again, and if they are signed in on another device they will be signed out. Past bills and sales are kept. This cannot be undone.',
     function(){
       var still=(DB.staffUsers||[]).find(function(x){return x.id===id;});
-      if(!still||still.role==='owner'||still.id===(window._currentUser&&window._currentUser.id)) return;
+      if(!still||still.id===(window._currentUser&&window._currentUser.id)) return;
+      if(still.role==='owner'&&!(DB.staffUsers||[]).some(function(x){return x.id!==id&&x.role==='owner'&&x.active!==false;})) return;
       DB.staffUsers=DB.staffUsers.filter(function(x){return x.id!==id;});
-      try{logAudit('staff_deleted',{name:still.displayName,username:still.username,id:id});}catch(e){}
+      try{logAudit('staff_deleted',{name:still.displayName,username:still.username,role:still.role,id:id});}catch(e){}
       saveDB();
-      toast('🗑️ Staff account deleted: '+(still.displayName||still.username),'ok');
+      toast('🗑️ '+(still.role==='owner'?'Owner':'Staff')+' account deleted: '+(still.displayName||still.username),'ok');
       renderStaffManageList();
     });
 }
@@ -9576,7 +9580,7 @@ function upPrint(title,inner,css){
 
 // ---------------- ACTIVITY LOG (owner only) ----------------
 var ACT_LABELS={sale:['🧾','Sale'],login:['🔑','Login'],logout:['🚪','Logout'],price_changed:['💲','Price changed'],part_added:['➕','Product added'],part_edited:['✏️','Product edited'],
-  product_archived:['🗑️','Product deleted'],product_restored:['♻️','Product restored'],customer_added:['👤','Customer added'],customer_edited:['👤','Customer edited'],customer_deleted:['🗑️','Customer deleted'],staff_deleted:['🗑️','Staff account deleted'],
+  product_archived:['🗑️','Product deleted'],product_restored:['♻️','Product restored'],customer_added:['👤','Customer added'],customer_edited:['👤','Customer edited'],customer_deleted:['🗑️','Customer deleted'],staff_deleted:['🗑️','Login account deleted'],
   supplier_deleted:['🗑️','Supplier deleted'],return:['↩️','Return'],dues_settled:['💵','Payment from customer'],due_added:['📒','Old due added'],
   creditor_bill_added:['🧾','Supplier bill added'],creditor_bill_edited:['✏️','Supplier bill edited'],creditor_bill_deleted:['🗑️','Supplier bill deleted'],creditor_payment:['💸','Supplier paid'],creditor_payment_undone:['↩️','Supplier payment undone'],
   quote_saved:['📄','Quote saved'],quote_deleted:['🗑️','Quote deleted'],quote_status:['📄','Quote status'],vehicle_added:['🚗','Vehicle added'],vehicle_edited:['🚗','Vehicle edited'],vehicle_deleted:['🚗','Vehicle removed'],
