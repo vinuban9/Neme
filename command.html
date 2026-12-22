@@ -254,9 +254,9 @@ function derive(){
   const parts=Store.pos.parts.filter(p=>!p.archived);const partById={};Store.pos.parts.forEach(p=>partById[String(p.id)]=p);
   D={day,sold28,sold90,lastSold,custSales,parts,partById,emptyDay};Dver=Store.ver;return D;
 }
-const pStatus=p=>{const q=num(p.qty),r=p.reorder==null?5:num(p.reorder);return q<=0?'out':q<=r?'low':'ok'};
+const pStatus=p=>{const q=num(p.qty),r=p.reorder==null?1:num(p.reorder);return q<=0?'out':q<=r?'low':'ok'};
 const weekly=p=>(derive().sold28[String(p.id)]||0)/4;
-function suggestQty(p){const lead=num(cfg().leadWeeks)||1;const r=p.reorder==null?5:num(p.reorder);return Math.max(1,Math.ceil(r+weekly(p)*(lead+1)-num(p.qty)))}
+function suggestQty(p){const lead=num(cfg().leadWeeks)||1;const r=p.reorder==null?1:num(p.reorder);return Math.max(1,Math.ceil(r+weekly(p)*(lead+1)-num(p.qty)))}
 function needOrder(){const d=derive();return d.parts.filter(p=>pStatus(p)!=='ok'&&d.sold90[String(p.id)]>0)}
 const REM_TYPES={'Engine oil & filter':90,'Brake pads':180,'Brake shoes':270,'Air filter':180,'Spark plugs':365,'Battery':730,'Timing belt':730,'Shock absorbers':540,'Other':180};
 const REM_MATCH=[['Engine oil & filter',/oil\s*filter|engine\s*oil|\boil\b/i],['Brake pads',/brake\s*pad|disc\s*pad|\bpad(s)?\b/i],['Brake shoes',/brake\s*shoe|\bshoe(s)?\b/i],
