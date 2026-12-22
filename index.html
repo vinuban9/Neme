@@ -5288,45 +5288,75 @@ Rules:
     generationConfig: { temperature: 0, responseMimeType: 'application/json', maxOutputTokens: 8192 }
   };
 
-  // Build the candidate model list. First, ask Google which models THIS key can use
+  // Build the candidate model list. Ask Google which models THIS key can use
   // (model names change over time, so we discover instead of hardcoding).
+  // The list is cached for a day so scans don't wait for it every time.
+  const keyTag = apiKey.slice(-6);
   let models = [];
   try {
-    const listResp = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(apiKey));
-    if (listResp.ok) {
-      const listData = await listResp.json();
-      (listData.models || []).forEach(function (mo) {
-        const methods = mo.supportedGenerationMethods || [];
-        const id = (mo.name || '').replace('models/', '');
-        // Want vision-capable chat models, prefer Flash (free), skip experimental/lite-only oddities
-        if (methods.indexOf('generateContent') !== -1 && /flash/i.test(id) && !/lite/i.test(id)) {
-          models.push(id);
-        }
-      });
-      // Prefer newer Flash versions first (3.x before 2.x)
-      models.sort(function (a, b) { return (b.match(/\d+(\.\d+)?/) || [0])[0] - (a.match(/\d+(\.\d+)?/) || [0])[0]; });
+    const cached = JSON.parse(localStorage.getItem('neme_gemini_models') || 'null');
+    if (cached && cached.k === keyTag && Array.isArray(cached.list) && cached.list.length && (Date.now() - cached.t) < 24 * 3600 * 1000) {
+      models = cached.list.slice();
     }
-  } catch (e) { console.warn('Model discovery failed, using defaults', e); }
+  } catch (e) {}
+  if (!models.length) {
+    try {
+      const listResp = await fetch('https://generativelanguage.googleapis.com/v1beta/models?key=' + encodeURIComponent(apiKey));
+      if (listResp.ok) {
+        const listData = await listResp.json();
+        (listData.models || []).forEach(function (mo) {
+          const methods = mo.supportedGenerationMethods || [];
+          const id = (mo.name || '').replace('models/', '');
+          // Want vision-capable chat models, prefer Flash (free), skip experimental/lite-only oddities
+          if (methods.indexOf('generateContent') !== -1 && /flash/i.test(id) && !/lite/i.test(id)) {
+            models.push(id);
+          }
+        });
+        // Prefer newer Flash versions first (3.x before 2.x)
+        models.sort(function (a, b) { return (b.match(/\d+(\.\d+)?/) || [0])[0] - (a.match(/\d+(\.\d+)?/) || [0])[0]; });
+        if (models.length) {
+          try { localStorage.setItem('neme_gemini_models', JSON.stringify({ k: keyTag, t: Date.now(), list: models })); } catch (e) {}
+        }
+      }
+    } catch (e) { console.warn('Model discovery failed, using defaults', e); }
+  }
 
   // Always-available fallbacks if discovery returned nothing
   ['gemini-flash-latest', 'gemini-3-flash', 'gemini-2.5-flash'].forEach(function (d) {
     if (models.indexOf(d) === -1) models.push(d);
   });
+  // Try the model that worked last time first
+  const lastGood = localStorage.getItem('neme_gemini_last_model') || '';
+  if (lastGood) {
+    models = models.filter(function (x) { return x !== lastGood; });
+    models.unshift(lastGood);
+  }
   console.log('🤖 Gemini models to try:', models);
+
+  // Turn off / minimise Gemini "thinking" so answers come back fast.
+  // Gemini 3 uses thinkingLevel, Gemini 2.5 uses thinkingBudget; older models get none.
+  function thinkingFor(id) {
+    if (/gemini-3|flash-latest/i.test(id)) return { thinkingLevel: 'minimal' };
+    if (/2\.5/.test(id)) return { thinkingBudget: 0 };
+    return null;
+  }
 
   let lastErr = '';
 
   for (let m = 0; m < models.length; m++) {
     const url = 'https://generativelanguage.googleapis.com/v1beta/models/' + models[m] + ':generateContent?key=' + encodeURIComponent(apiKey);
+    let thinking = thinkingFor(models[m]);
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
         console.log('🤖 Gemini (' + models[m] + ') attempt ' + attempt + '/2...');
         if (attempt > 1) toast('🔄 Retrying AI extraction...', 'inf');
 
+        const reqBody = Object.assign({}, body, { generationConfig: Object.assign({}, body.generationConfig) });
+        if (thinking) reqBody.generationConfig.thinkingConfig = thinking;
         const response = await fetch(url, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body)
+          body: JSON.stringify(reqBody)
         });
 
         if (!response.ok) {
@@ -5339,8 +5369,17 @@ Rules:
             window._lastGeminiError = 'invalid key';
             return null;
           }
+          // Model doesn't accept the thinking setting → retry this model once without it
+          if (response.status === 400 && thinking && /think/i.test(errTxt)) {
+            console.warn('Thinking setting rejected by ' + models[m] + ', retrying without it');
+            thinking = null; lastErr = ''; attempt--; continue;
+          }
           // Model unavailable on this key → try next model
-          if (response.status === 404) { console.warn('Model not available: ' + models[m] + ' (' + lastErr + ')'); break; }
+          if (response.status === 404) {
+            console.warn('Model not available: ' + models[m] + ' (' + lastErr + ')');
+            if (models[m] === lastGood) localStorage.removeItem('neme_gemini_last_model');
+            break;
+          }
           // Rate limit → wait longer and retry
           if (response.status === 429) { console.warn('Rate limited, waiting...'); await new Promise(function (r) { setTimeout(r, 3000); }); continue; }
           throw new Error(lastErr);
@@ -5378,6 +5417,7 @@ Rules:
           return null;
         }
         window._lastGeminiError = '';
+        try { localStorage.setItem('neme_gemini_last_model', models[m]); } catch (e) {}
         return result;
       } catch (err) {
         lastErr = lastErr || err.message;
