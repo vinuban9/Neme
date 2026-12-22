@@ -537,6 +537,7 @@ td{padding:9px 12px;font-size:13px;vertical-align:middle}
       <input id="bill-search" placeholder="Search bill no, customer, product..." style="width:260px">
       <input type="date" id="bill-date" style="width:150px" title="Filter by date">
       <button class="btn bs bsm" id="btn-bill-clear">Clear Filters</button>
+      <button class="btn bs bsm" id="btn-golive-reset" onclick="goLiveResetOpen()" title="Owner only: delete all test bills, put their stock back and start bill numbers at 1" style="border-color:#D64545;color:#D64545;white-space:nowrap">&#128640; Go live reset</button>
     </div>
   </div>
   <div class="pb">
@@ -2093,6 +2094,118 @@ function getNextBillNo(){
   DB.billSeq++;
   // Pad to at least 2 digits: 01, 02 ... 99, 100, 101...
   return DB.billSeq<10?'0'+DB.billSeq:String(DB.billSeq);
+}
+
+// ===== 🚀 GO LIVE RESET (owner only) =====
+// Clears every test bill before the POS goes live: deletes all sales (normal, VAT,
+// estate issues) and returns / credit notes, puts back the stock those bills took,
+// takes their credit off customer dues, and restarts the normal bill numbers,
+// the VAT series and the credit note series at 1. Parts, suppliers, customers,
+// staff accounts, payments received and settings are kept. A backup file of
+// everything is downloaded first. settings.goLiveResetAt tells other devices
+// to accept the lower bill number (they normally only ever raise it).
+function goLivePlan(){
+  var sales=(DB.sales||[]).slice(),rets=(DB.returns||[]).slice();
+  var saleIds={};sales.forEach(function(s){if(s)saleIds[String(s.id)]=1;});
+  var back={},restocked={};
+  rets.forEach(function(r){if(!r||!saleIds[String(r.saleId)])return;(r.items||[]).forEach(function(ri){if(!ri.restocked)return;var k=String(r.saleId)+'|'+String(ri.pid);restocked[k]=(restocked[k]||0)+(Number(ri.qty)||0);});});
+  sales.forEach(function(s){if(!s)return;var sold={};
+    (s.items||[]).forEach(function(i){if(i&&i.pid!=null)sold[String(i.pid)]=(sold[String(i.pid)]||0)+(Number(i.qty)||0);});
+    Object.keys(sold).forEach(function(pid){var g=Math.max(0,sold[pid]-(restocked[String(s.id)+'|'+pid]||0));if(g>0)back[pid]=(back[pid]||0)+g;});
+  });
+  var parts=[];
+  Object.keys(back).forEach(function(pid){var p=(DB.parts||[]).find(function(x){return String(x.id)===pid;});if(!p)return;
+    var n=back[pid],owed=zsOwedOf(p),z=Math.min(owed,n),q=Number(p.qty)||0;
+    parts.push({p:p,n:n,qtyNow:q,qtyAfter:q+(n-z),owedNow:owed,owedAfter:owed-z});
+  });
+  var adj={};
+  sales.forEach(function(s){if(s&&s.pay==='Credit (Account)'&&s.custId&&s.custId!=='walk-in')adj[String(s.custId)]=(adj[String(s.custId)]||0)+(Number(s.total)||0);});
+  rets.forEach(function(r){if(r&&saleIds[String(r.saleId)]&&r.refundMethod==='Credit (Account)'&&r.custId&&r.custId!=='walk-in')adj[String(r.custId)]=(adj[String(r.custId)]||0)-(Number(r.refundAmount)||0);});
+  var custs=[];
+  Object.keys(adj).forEach(function(cid){var c=(DB.customers||[]).find(function(x){return String(x.id)===cid;});if(!c||!adj[cid])return;
+    var b=Number(c.balance)||0;custs.push({c:c,now:b,after:Math.max(0,Math.round((b-adj[cid])*100)/100)});});
+  return {sales:sales,rets:rets,saleIds:saleIds,parts:parts,custs:custs,
+    vat:sales.filter(function(s){return s&&s.vat;}).length,est:sales.filter(function(s){return s&&s.kind==='estate';}).length,
+    mbills:((DB.settings&&DB.settings.estMonthlyBills)||[]).length};
+}
+function goLiveResetOpen(){
+  if(!isOwnerUser()){toast('Only the owner can do this','err');return;}
+  var cloudOn=!!(window.fbSync&&fbSync.getConfig&&fbSync.getConfig());
+  if(cloudOn&&(!fbSync.ready||navigator.onLine===false)){toast('Connect to the internet and wait for "Synced" first, so the reset reaches every device','err');return;}
+  var pl=goLivePlan();
+  if(!pl.sales.length&&!pl.rets.length&&!(DB.billSeq>0)&&!(DB.settings&&(DB.settings.vatSeq||DB.settings.cnSeq))){toast('No bills to clear. The next bill is already number 1.','inf');return;}
+  var old=ge('golive-ov');if(old)old.remove();
+  var ov=document.createElement('div');ov.id='golive-ov';ov.className='overlay open';
+  var pRows=pl.parts.map(function(x){return '<tr><td>'+upEsc(x.p.name)+(x.p.sku?' <span class="muted">('+upEsc(x.p.sku)+')</span>':'')+'</td><td style="text-align:right;white-space:nowrap">'+x.qtyNow+' &rarr; <b>'+x.qtyAfter+'</b>'+(x.owedNow!==x.owedAfter?'<div class="muted" style="font-size:11px">sold at 0: '+x.owedNow+' &rarr; '+x.owedAfter+'</div>':'')+'</td></tr>';}).join('');
+  var cRows=pl.custs.map(function(x){return '<tr><td>'+upEsc(dbtName(x.c))+'</td><td style="text-align:right;white-space:nowrap">'+fmt(x.now)+' &rarr; <b>'+fmt(x.after)+'</b></td></tr>';}).join('');
+  ov.innerHTML='<div class="modal" style="max-width:520px">'
+    +'<div class="mt" style="color:#D64545">&#128640; Go live reset</div>'
+    +'<div style="font-size:13px;line-height:1.5">'
+    +'This deletes <b>all '+pl.sales.length+' bill(s)</b>'+(pl.vat?' (including '+pl.vat+' VAT bill(s))':'')+(pl.est?' and '+pl.est+' estate issue(s)':'')+(pl.rets.length?', plus '+pl.rets.length+' return(s)':'')+', on every device.<br>'
+    +'Next normal bill: <b>01</b>. Next VAT bill: <b>'+upEsc(vatNoFor(vatBranch(),1))+'</b>. Credit notes also start at 1.'
+    +(pl.mbills?'<br>Estate monthly bill numbers go back to <b>1026</b>.':'')
+    +'<br><span class="muted">Kept: parts, suppliers, customers, staff logins, payments received, settings and the Activity log.</span></div>'
+    +'<label style="display:flex;gap:8px;align-items:flex-start;margin-top:12px;font-size:13px"><input type="checkbox" id="golive-stock" checked style="width:auto;margin-top:3px"><span><b>Put back the stock these bills took</b> ('+pl.parts.length+' part(s))</span></label>'
+    +(pRows?'<div class="tw" style="max-height:160px;overflow:auto;margin:6px 0 0 24px"><table><thead><tr><th>Part</th><th style="text-align:right">Stock now &rarr; after</th></tr></thead><tbody>'+pRows+'</tbody></table></div>':'')
+    +(cRows?'<div style="font-size:13px;margin-top:10px"><b>Credit from these bills comes off customer dues:</b></div><div class="tw" style="max-height:120px;overflow:auto;margin-top:4px"><table><thead><tr><th>Customer</th><th style="text-align:right">Owes now &rarr; after</th></tr></thead><tbody>'+cRows+'</tbody></table></div>':'')
+    +'<label style="display:flex;gap:8px;align-items:center;margin-top:10px;font-size:13px"><input type="checkbox" id="golive-bk" checked style="width:auto"> Download a backup file first</label>'
+    +'<div style="background:rgba(214,69,69,.12);border:1px solid #D64545;border-radius:6px;padding:8px 10px;margin-top:12px;font-size:13px">&#9888;&#65039; This can\'t be undone (except by restoring the backup file). Type <b>RESET</b> to confirm.</div>'
+    +'<input id="golive-type" autocomplete="off" placeholder="Type RESET" style="margin-top:8px">'
+    +'<div style="display:flex;gap:8px;margin-top:12px;justify-content:flex-end">'
+    +'<button class="btn bs" id="golive-cancel">Cancel</button>'
+    +'<button class="btn bp" id="golive-go" disabled style="background:#D64545;border-color:#D64545;opacity:.5">Delete test bills</button></div></div>';
+  document.body.appendChild(ov);
+  var inp=ge('golive-type'),go=ge('golive-go');
+  inp.addEventListener('input',function(){var ok=inp.value.trim().toUpperCase()==='RESET';go.disabled=!ok;go.style.opacity=ok?'1':'.5';});
+  ge('golive-cancel').addEventListener('click',function(){ov.remove();});
+  go.addEventListener('click',function(){
+    if(inp.value.trim().toUpperCase()!=='RESET')return;
+    var restock=ge('golive-stock').checked,bk=ge('golive-bk').checked;
+    ov.remove();goLiveResetRun({restock:restock,backup:bk});
+  });
+  setTimeout(function(){try{inp.focus();}catch(e){}},50);
+}
+function goLiveBackupDownload(){
+  var d=bkSnapshot();d._meta.note='Saved just before Go live reset';
+  var json=JSON.stringify(d,null,2),day=new Date().toISOString().slice(0,10);
+  var a=document.createElement('a');a.href=URL.createObjectURL(new Blob([json],{type:'application/json'}));
+  a.download='NEME-before-go-live-'+day+'.json';document.body.appendChild(a);a.click();
+  setTimeout(function(){try{URL.revokeObjectURL(a.href);a.remove();}catch(e){}},2000);
+  try{var pr=bkLocalPut(day+' before go-live',JSON.stringify(d));if(pr&&pr.catch)pr.catch(function(){});}catch(e){}
+}
+function goLiveResetRun(opt){
+  opt=opt||{};
+  if(!isOwnerUser()){toast('Only the owner can do this','err');return false;}
+  try{
+    if(opt.backup!==false){try{goLiveBackupDownload();}catch(e){console.warn('go-live backup failed',e);toast('Backup file could not be saved, so nothing was deleted','err');return false;}}
+    var pl=goLivePlan(),now=Date.now();
+    if(opt.restock!==false){
+      pl.parts.forEach(function(x){var p=x.p;p.qty=x.qtyAfter;if(x.owedAfter>0)p.zsOwed=x.owedAfter;else if(p.zsOwed!=null)delete p.zsOwed;});
+    }
+    pl.custs.forEach(function(x){x.c.balance=x.after;});
+    var billNos={};pl.sales.forEach(function(s){if(s&&s.billNo!=null)billNos[String(s.billNo)]=1;});
+    (DB.quotes||[]).forEach(function(q){if(q&&q.status==='Sold'&&q.billNo!=null&&billNos[String(q.billNo)]){q.status='Open';delete q.billNo;}});
+    // make the deletions stick on every device
+    if(window.fbSync&&fbSync.tomb){
+      pl.sales.concat(pl.rets).forEach(function(r){if(r&&r.id!=null)fbSync.tomb[String(r.id).replace(/\//g,'_')]=now;});
+    }
+    DB.sales=[];DB.returns=[];DB.billSeq=0;DB.customerStats={};
+    if(!DB.settings)DB.settings={};
+    DB.settings.vatSeq=0;DB.settings.cnSeq=0;DB.settings.estMonthlyBills=[];
+    DB.settings.goLiveResetAt=now;
+    DB.settings.goLiveResetBy=(window._currentUser&&(window._currentUser.displayName||window._currentUser.username))||'';
+    try{logAudit('go_live_reset',{billsDeleted:pl.sales.length,vatBills:pl.vat,estateIssues:pl.est,returnsDeleted:pl.rets.length,stockPutBack:opt.restock!==false?pl.parts.length:0,customersAdjusted:pl.custs.length,nextBill:'01'});}catch(e){}
+    saveDB();
+    try{if(window.fbSync&&fbSync.ready)fbSync.schedulePush();}catch(e){}
+    try{renderBills();}catch(e){}
+    try{if(typeof renderInv==='function')renderInv();}catch(e){}
+    try{if(typeof renderHome==='function')renderHome();}catch(e){}
+    try{refreshActivePanel();}catch(e){}
+    try{renderProds();}catch(e){}
+    toast('🚀 Go live reset done: '+pl.sales.length+' test bill(s) deleted. Next bill is 01.','ok');
+    if(window.fbSync&&fbSync.ready&&fbSync.waitForSync){fbSync.waitForSync(30000).then(function(){if(!fbSync.pendingSince)toast('☁️ Reset saved to the cloud for every device','ok');});}
+    return true;
+  }catch(e){console.error('Go live reset failed',e);toast('❌ Reset failed: '+e.message,'err');return false;}
 }
 // Default accounts so the shop never needs a first-run "Create Owner" step -
 // sign in immediately with these, and change passwords anytime from the
@@ -7894,10 +8007,13 @@ var fbSync = {
     this.db.collection('meta').doc('main').onSnapshot(function(doc){
       if(!doc.metadata.hasPendingWrites && doc.exists){
         var m=doc.data();
-        if(typeof m.billSeq==='number' && m.billSeq>(DB.billSeq||0)) DB.billSeq=m.billSeq;
+        // 🚀 a Go live reset on another device restarts bill numbers - take its (lower) number
+        var goLiveNew=(Number(m.settings&&m.settings.goLiveResetAt)||0)>(Number(DB.settings&&DB.settings.goLiveResetAt)||0);
+        if(goLiveNew) DB.billSeq=(typeof m.billSeq==='number')?m.billSeq:0;
+        else if(typeof m.billSeq==='number' && m.billSeq>(DB.billSeq||0)) DB.billSeq=m.billSeq;
         // 📴 keep this device's settings / customer totals if they changed here since
         // the last sync (e.g. sales made offline) - they get sent up instead
-        var metaDirty=!!(fbSync.fpMeta && fbSync.metaFpOf()!==fbSync.fpMeta);
+        var metaDirty=!goLiveNew && !!(fbSync.fpMeta && fbSync.metaFpOf()!==fbSync.fpMeta);
         if(!metaDirty){
           if(m.settings) DB.settings=m.settings;
           if(m.customerStats) DB.customerStats=m.customerStats;
@@ -7908,6 +8024,7 @@ var fbSync = {
           Object.keys(m.tombstones).forEach(function(id){ fbSync.tomb[id]=m.tombstones[id]; });
           fbSync.applyTombstones();
         }
+        if(goLiveNew){ persistLocal(); try{refreshActivePanel();}catch(e){} }
         fbSync.shadow._meta=metaDirty?undefined:JSON.stringify({billSeq:DB.billSeq||0,settings:DB.settings||{},customerStats:DB.customerStats||{},tombstones:fbSync.tomb});
       }
       if(firstMeta){ firstMeta=false; armed(); }
